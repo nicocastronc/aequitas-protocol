@@ -26,7 +26,11 @@ import {
   settingsTypedScript,
 } from "@contracts-library/meshjs";
 
-import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./contract.js";
+import {
+  findSettingsUtxo,
+  type AequitasProvider,
+  type SettingsRef,
+} from "./contract.js";
 
 // Version note: @contracts-library/meshjs (package.json) ships the Settings
 // validator that the on-chain code reads through contracts-library-aiken
@@ -54,7 +58,9 @@ export const PROPOSE_TTL_MS = 180_000;
  * local clock can while the next block is pending.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
-  const block = await fetcher.get("blocks/latest");
+  const block = fetcher.fetchLatestBlock
+    ? await fetcher.fetchLatestBlock()
+    : await fetcher.get("blocks/latest");
   return Number(block.time) * 1000;
 }
 
@@ -180,9 +186,9 @@ function paymentKeyHash(address: string): string {
 export type SettingsInput = {
   /**
    * Reads chain state (UTxOs, protocol parameters, cost models) and submits.
-   * Give the wallet the same provider object (see `GiftCardProvider`).
+   * Give the wallet the same provider object (see `AequitasProvider`).
    */
-  provider: GiftCardProvider;
+  provider: AequitasProvider;
   /** The wallet that pays, signs, and holds the key that may change Settings. */
   wallet: TxWallet;
   /**

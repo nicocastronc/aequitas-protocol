@@ -1,9 +1,16 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
+import { createHash } from "node:crypto";
+
 import {
-  createGiftCardContractFromEnv,
+  credentialFromAddress,
+  getBundledValidators,
+  getTrancheStatus,
+  hasBundledBlueprint,
+} from "./contract.js";
+import {
+  type AequitasEnv,
+  createAequitasContractFromEnv,
   createWalletFromEnv,
   DEPLOYMENT_FILE,
-  type GiftCardEnv,
   loadDeployment,
   loadEnv,
   resolveNetwork,
@@ -12,19 +19,26 @@ import {
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
+import { chainTime, launchSettings } from "./settings.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+// CLI for Aequitas Protocol + ContractsLibrary Settings:
 //
-//   npm start                                 # status: blueprint + env + settings
-//   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   npm start                                               # status & deployment info
+//   npx tsx src/cli.ts settings-init [delayMs]              # launch Settings NFT
+//   npx tsx src/cli.ts pause | unpause                      # global emergency pause
+//   npx tsx src/cli.ts list                                 # list live Aequitas tranches
+//   npx tsx src/cli.ts fund <lovelace> [supplierAddr] [arbAddr] [deadlineSec] [reviewSec] [pauseSec]
+//   npx tsx src/cli.ts submit-proof <txHash> <textOr64Hex>
+//   npx tsx src/cli.ts freeze <txHash>
+//   npx tsx src/cli.ts resolve <txHash> <supplier|buyer>
+//   npx tsx src/cli.ts claim <txHash>
+//   npx tsx src/cli.ts reclaim <txHash>
+
+function resolveProofDigest(input: string): string {
+  const trimmed = input.trim().replace(/^0x/i, "");
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) return trimmed.toLowerCase();
+  return createHash("sha256").update(input, "utf-8").digest("hex");
+}
 
 async function printStatus(): Promise<void> {
   if (!hasBundledBlueprint()) {
@@ -35,10 +49,9 @@ async function printStatus(): Promise<void> {
     return;
   }
 
-  const { giftCard, redeem } = getBundledValidators();
+  const { aequitas } = getBundledValidators();
   console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
+  console.log(`  aequitas (spend):  ${aequitas.length} hex chars`);
   console.log("");
 
   const env = loadEnv();
@@ -48,37 +61,52 @@ async function printStatus(): Promise<void> {
     return;
   }
 
+  console.log(
+    `Network: ${env.env.network} (provider: ${env.env.provider.kind})`,
+  );
+
   const deployment = loadDeployment();
   if (deployment === null) {
     console.log("Environment ready. No Settings instance yet; launch one with:");
     console.log("  npx tsx src/cli.ts settings-init");
     return;
   }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
+  const { contract, settings, wallet } = await createAequitasContractFromEnv({
+    env: env.env,
+    deployment,
+  });
+  const walletAddr = await wallet.getChangeAddress();
+  const scriptInfo = contract.getScript();
+  console.log(`Wallet address:          ${walletAddr}`);
+  console.log(`Settings NFT Policy ID:  ${settings.ref.policyId}`);
+  console.log(`Settings Script Address: ${settings.ref.address}`);
+  console.log(`Aequitas Script Hash:    ${scriptInfo.scriptHash}`);
+  console.log(`Aequitas Script Address: ${scriptInfo.scriptAddress}`);
+
   try {
     const state = await settings.read();
-    console.log(`Settings: pause_protocol = ${state.paused}`);
+    console.log(`Settings state:          pause_protocol = ${state.paused}`);
     if (state.pending) {
       const at = new Date(state.pending.applyAfter).toISOString();
-      console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
+      console.log(
+        `  pending proposal:      pause_protocol = ${state.pending.paused} (apply after ${at})`,
+      );
     }
   } catch (err) {
     console.log(err instanceof Error ? err.message : String(err));
   }
 }
 
-function requireEnv(): GiftCardEnv {
+function requireEnv(): AequitasEnv {
   if (!hasBundledBlueprint()) {
     throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
+      "No blueprint bundled. Build on-chain first: just -f ../on-chain/Justfile build",
     );
   }
   const env = loadEnv();
   if (!env.ok) {
     throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
+      `Missing required configuration: ${env.missing.join(", ")}. See .env.example.`,
     );
   }
   return env.env;
@@ -89,28 +117,26 @@ async function connect() {
   const deployment = loadDeployment();
   if (deployment === null) {
     throw new Error(
-      `No Settings instance (${DEPLOYMENT_FILE} missing). Launch one first: ` +
-        "npx tsx src/cli.ts settings-init",
+      `No Settings instance (${DEPLOYMENT_FILE} missing). Launch one first: npx tsx src/cli.ts settings-init`,
     );
   }
-  return createGiftCardContractFromEnv({ env, deployment });
+  return createAequitasContractFromEnv({ env, deployment });
 }
 
 async function settingsInit(applyDelay: number): Promise<void> {
   const env = requireEnv();
   const { wallet, provider } = await createWalletFromEnv(env);
 
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
   const address = await wallet.getChangeAddress();
   if (await topupOnDevnet(provider, address, "10000")) {
-    console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
+    console.log(`Funded ${address.slice(0, 24)}… from the devnet faucet.`);
   }
 
+  const network = await resolveNetwork(env, provider);
   const { built, deployment } = await launchSettings({
     provider,
     wallet,
-    network: await resolveNetwork(env, provider),
+    network,
     applyDelay,
   });
   await built.sign();
@@ -119,16 +145,24 @@ async function settingsInit(applyDelay: number): Promise<void> {
   await waitForTx(provider, txHash, address);
   saveDeployment(deployment);
 
+  const { contract, settings } = await createAequitasContractFromEnv({
+    env,
+    deployment,
+  });
+  const info = contract.getScript();
   console.log("Settings launched with pause_protocol = false.");
-  console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
+  console.log(`  tx:                      ${txHash}`);
+  console.log(`  Settings Policy ID:      ${settings.ref.policyId}`);
+  console.log(`  Settings Script Address: ${settings.ref.address}`);
+  console.log(`  Aequitas Script Hash:    ${info.scriptHash}`);
+  console.log(`  Aequitas Script Address: ${info.scriptAddress}`);
+  console.log(`  Saved deployment to ${DEPLOYMENT_FILE}.`);
 }
 
 async function setPaused(paused: boolean): Promise<void> {
   const { settings, provider, wallet } = await connect();
   const address = await wallet.getChangeAddress();
 
-  // The settings validator rejects a proposal that doesn't change the value.
   const state = await settings.read();
   if (state.paused === paused && state.pending === null) {
     console.log(`Already pause_protocol = ${paused}; nothing to do.`);
@@ -144,61 +178,160 @@ async function setPaused(paused: boolean): Promise<void> {
     await proposal.built.sign();
     await proposal.built.submit();
     const proposeTx = proposal.built.txHash;
-    console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
+    console.log(`Proposed pause_protocol = ${paused} (tx: ${proposeTx}).`);
     await waitForTx(provider, proposeTx, address);
     applyAfter = proposal.applyAfter;
   }
 
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
+  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply…`);
   await waitUntil(provider, applyAfter);
 
   const apply = await settings.apply();
   await apply.sign();
   await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
-  console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
+  await waitForTx(provider, apply.txHash, address);
+  console.log(`Applied: pause_protocol = ${paused} (tx: ${apply.txHash}).`);
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const { contract, wallet, provider } = await connect();
-
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
+async function listLiveTranches(): Promise<void> {
+  const { contract, provider } = await connect();
+  const now = await chainTime(provider);
+  const tranches = await contract.listTranches();
+  console.log(
+    `Found ${tranches.length} live tranche(s) at ${contract.getScript().scriptAddress}:`,
+  );
+  for (const { utxo, datum } of tranches) {
+    const status = getTrancheStatus(datum, now);
+    console.log(
+      `  • ${utxo.input.txHash}#${utxo.input.outputIndex} | ${datum.amountLovelace} lovelace | status=${status} | pauseUsed=${datum.pauseUsed}`,
+    );
+  }
 }
 
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
+async function fund(args: string[]): Promise<void> {
+  const [
+    lovelaceStr,
+    supplierAddrArg,
+    arbAddrArg,
+    deadlineSecStr = "3600",
+    reviewSecStr = "120",
+    pauseSecStr = "300",
+  ] = args;
+  if (!lovelaceStr) {
     throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
+      "usage: fund <lovelace> [supplierAddr] [arbitratorAddr] [deadlineSec] [reviewSec] [pauseSec]",
     );
   }
 
-  const built = await contract.redeemGiftCard(giftCardUtxo);
+  const { contract, wallet, provider } = await connect();
+  const myAddr = await wallet.getChangeAddress();
+  await topupOnDevnet(provider, myAddr, "10000");
+
+  const now = await chainTime(provider);
+  const buyer = credentialFromAddress(myAddr);
+  const supplier = credentialFromAddress(supplierAddrArg ?? myAddr);
+  const arbitrator = credentialFromAddress(arbAddrArg ?? myAddr);
+
+  const { built, scriptAddress } = await contract.fundTranche({
+    buyer,
+    supplier,
+    arbitrator,
+    amountLovelace: BigInt(lovelaceStr),
+    deliveryDeadline: now + Number(deadlineSecStr) * 1000,
+    reviewWindowMs: Number(reviewSecStr) * 1000,
+    maxPauseDurationMs: Number(pauseSecStr) * 1000,
+  });
   await built.sign();
   await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
+  await waitForTx(provider, built.txHash, scriptAddress);
 
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+  console.log(`Aequitas tranche funded (${lovelaceStr} lovelace).`);
+  console.log(`  tx:             ${built.txHash}`);
+  console.log(`  script address: ${scriptAddress}`);
+}
+
+async function submitProof(txHash: string, rawProof: string): Promise<void> {
+  const { contract, provider } = await connect();
+  const found = await contract.getTrancheUtxo(txHash);
+  if (!found) throw new Error(`No Aequitas tranche UTxO found in tx ${txHash}`);
+
+  const digest = resolveProofDigest(rawProof);
+  const { built, nextDatum } = await contract.submitProof(found.utxo, digest);
+  await built.sign();
+  await built.submit();
+  await waitForTx(provider, built.txHash, found.utxo.output.address);
+
+  console.log(`Delivery proof anchored (SHA-256: ${digest}).`);
+  console.log(`  tx:              ${built.txHash}`);
+  console.log(
+    `  claimable after: ${new Date(nextDatum.claimableAfter).toISOString()}`,
+  );
+}
+
+async function freeze(txHash: string): Promise<void> {
+  const { contract, provider } = await connect();
+  const found = await contract.getTrancheUtxo(txHash);
+  if (!found) throw new Error(`No Aequitas tranche UTxO found in tx ${txHash}`);
+
+  const { built, nextDatum } = await contract.pauseTranche(found.utxo);
+  await built.sign();
+  await built.submit();
+  await waitForTx(provider, built.txHash, found.utxo.output.address);
+
+  console.log("One-time Fair-Hold dispute freeze activated.");
+  console.log(`  tx:           ${built.txHash}`);
+  console.log(
+    `  auto-expires: ${new Date(nextDatum.pauseUntil!).toISOString()}`,
+  );
+}
+
+async function resolve(txHash: string, target: string): Promise<void> {
+  if (target !== "supplier" && target !== "buyer") {
+    throw new Error("usage: resolve <txHash> <supplier|buyer>");
+  }
+  const { contract, provider } = await connect();
+  const found = await contract.getTrancheUtxo(txHash);
+  if (!found) throw new Error(`No Aequitas tranche UTxO found in tx ${txHash}`);
+
+  const built = await contract.resolveDispute(
+    found.utxo,
+    target === "supplier",
+  );
+  await built.sign();
+  await built.submit();
+  await waitForTx(provider, built.txHash);
+
+  console.log(`Dispute resolved in favor of ${target} (tx: ${built.txHash}).`);
+}
+
+async function claim(txHash: string): Promise<void> {
+  const { contract, provider, wallet } = await connect();
+  const found = await contract.getTrancheUtxo(txHash);
+  if (!found) throw new Error(`No Aequitas tranche UTxO found in tx ${txHash}`);
+
+  const built = await contract.claimTranche(found.utxo, {
+    recipientAddress: await wallet.getChangeAddress(),
+  });
+  await built.sign();
+  await built.submit();
+  await waitForTx(provider, built.txHash);
+
+  console.log(`Tranche claimed by supplier (tx: ${built.txHash}).`);
+}
+
+async function reclaim(txHash: string): Promise<void> {
+  const { contract, provider, wallet } = await connect();
+  const found = await contract.getTrancheUtxo(txHash);
+  if (!found) throw new Error(`No Aequitas tranche UTxO found in tx ${txHash}`);
+
+  const built = await contract.reclaimExpired(found.utxo, {
+    recipientAddress: await wallet.getChangeAddress(),
+  });
+  await built.sign();
+  await built.submit();
+  await waitForTx(provider, built.txHash);
+
+  console.log(`Expired tranche reclaimed by buyer (tx: ${built.txHash}).`);
 }
 
 async function main(): Promise<void> {
@@ -223,22 +356,39 @@ async function main(): Promise<void> {
     case "unpause":
       await setPaused(false);
       break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
-      }
-      await create(args[0]!, args[1]!);
+    case "list":
+      await listLiveTranches();
       break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
+    case "fund":
+      await fund(args);
+      break;
+    case "submit-proof":
+      if (args.length < 2) {
+        throw new Error("usage: submit-proof <txHash> <documentTextOr64Hex>");
       }
-      await redeem(args[0]!);
+      await submitProof(args[0]!, args[1]!);
+      break;
+    case "freeze":
+      if (args.length < 1) throw new Error("usage: freeze <txHash>");
+      await freeze(args[0]!);
+      break;
+    case "resolve":
+      if (args.length < 2) {
+        throw new Error("usage: resolve <txHash> <supplier|buyer>");
+      }
+      await resolve(args[0]!, args[1]!);
+      break;
+    case "claim":
+      if (args.length < 1) throw new Error("usage: claim <txHash>");
+      await claim(args[0]!);
+      break;
+    case "reclaim":
+      if (args.length < 1) throw new Error("usage: reclaim <txHash>");
+      await reclaim(args[0]!);
       break;
     default:
       throw new Error(
-        `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
+        `Unknown command "${command}". Use: status | settings-init | pause | unpause | list | fund | submit-proof | freeze | resolve | claim | reclaim`,
       );
   }
 }

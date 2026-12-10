@@ -1,0 +1,547 @@
+use aequitas/types.{
+  AequitasDatum, AequitasRedeemer, Claim, Pause, ReclaimExpired, ResolveDispute,
+  SubmitProof,
+}
+use aequitas/validation.{
+  single_script_input, validate_claim, validate_pause, validate_reclaim_expired,
+  validate_resolve_dispute, validate_submit_proof,
+}
+use aiken/collection/list
+use aiken/interval
+use cardano/address.{Script, VerificationKey}
+use cardano/assets.{AssetName, PolicyId}
+use cardano/transaction.{InlineDatum, OutputReference, Transaction, placeholder}
+use helpers.{
+  arbitrator_vkh, attacker_vkh, base_funded_datum, buyer_vkh, default_deadline,
+  default_max_pause, default_principal, default_review_window,
+  mock_continuing_output, mock_output_reference, mock_payout_output,
+  mock_tranche_input, sample_proof_hash, smart_wallet_script_hash, supplier_vkh,
+  test_settings_policy, test_settings_token_name, with_settings,
+}
+use protocol_settings
+
+// =============================================================================
+// AEQUITAS PROTOCOL — B2B SUPPLIER SETTLEMENT WITH SYMMETRIC DISPUTE BALANCE
+// =============================================================================
+//
+// Parameterized by a ContractsLibrary `Settings` NFT (`settings_policy`,
+// `settings_token_name`). Every transition reads the Settings UTxO as a
+// reference input and refuses execution while `pause_protocol` is `True`.
+//
+// Actor permissions (`buyer`, `supplier`, `arbitrator`) delegate to
+// `contracts_library/authorization.is_authorized`, supporting both regular
+// verification keys and ContractsLibrary Smart Wallet / DAO script credentials.
+
+validator aequitas(
+  settings_policy: PolicyId,
+  settings_token_name: AssetName,
+) {
+  spend(
+    opt_datum: Option<AequitasDatum>,
+    redeemer: AequitasRedeemer,
+    own_ref: OutputReference,
+    tx: Transaction,
+  ) {
+    // 1. Read global ContractsLibrary Settings reference input (circuit breaker).
+    let settings =
+      protocol_settings.read(tx, settings_policy, settings_token_name)
+    expect !settings.pause_protocol
+
+    // 2. Require an inline datum and locate the UTxO being spent.
+    expect Some(datum) = opt_datum
+    expect Some(spent_input) =
+      list.find(tx.inputs, fn(input) { input.output_reference == own_ref })
+    let own_input = spent_input.output
+    expect InlineDatum(_) = own_input.datum
+
+    // 3. Anti double-satisfaction: at most one Aequitas script input per tx.
+    expect single_script_input(tx.inputs, own_input.address)
+
+    // 4. Dispatch deterministic state-machine action.
+    when redeemer is {
+      SubmitProof { proof_hash } ->
+        validate_submit_proof(datum, proof_hash, own_input, tx)
+      ReclaimExpired -> validate_reclaim_expired(datum, tx)
+      Pause -> validate_pause(datum, own_input, tx)
+      ResolveDispute { release_to_supplier } ->
+        validate_resolve_dispute(datum, release_to_supplier, tx)
+      Claim -> validate_claim(datum, tx)
+    }
+  }
+
+  else(_) {
+    fail
+  }
+}
+
+// =============================================================================
+// UNIT & SECURITY TESTS (20 SCENARIOS)
+// =============================================================================
+
+fn run_aequitas(
+  datum: AequitasDatum,
+  redeemer: AequitasRedeemer,
+  tx: Transaction,
+) -> Bool {
+  aequitas.spend(
+    test_settings_policy,
+    test_settings_token_name,
+    Some(datum),
+    redeemer,
+    mock_output_reference(0),
+    tx,
+  )
+}
+
+fn proof_submitted_datum(claimable_after: Int) -> AequitasDatum {
+  AequitasDatum {
+    ..base_funded_datum(),
+    proof_hash: Some(sample_proof_hash),
+    claimable_after,
+    pause_used: False,
+    pause_until: None,
+  }
+}
+
+fn paused_datum(claimable_after: Int, pause_until: Int) -> AequitasDatum {
+  AequitasDatum {
+    ..proof_submitted_datum(claimable_after),
+    pause_used: True,
+    pause_until: Some(pause_until),
+  }
+}
+
+// 1. Supplier submits valid 32-byte SHA-256 proof before delivery_deadline.
+test success_submit_proof_within_deadline() {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 500_000
+  let tx_upper = 560_000
+  let expected_next =
+    proof_submitted_datum(tx_upper + default_review_window)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_next, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, SubmitProof { proof_hash: sample_proof_hash }, tx)
+}
+
+// 2. Reject SubmitProof after delivery_deadline.
+test fail_submit_proof_after_deadline() fail {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+  let tx_lower = default_deadline - 10_000
+  let tx_upper = default_deadline + 1
+  let expected_next =
+    proof_submitted_datum(tx_upper + default_review_window)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_next, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, SubmitProof { proof_hash: sample_proof_hash }, tx)
+}
+
+// 3. Reject SubmitProof with non-32-byte digest.
+test fail_submit_proof_invalid_hash_length() fail {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 500_000
+  let tx_upper = 560_000
+  let short_hash = #"deadbeef"
+  let expected_next =
+    AequitasDatum {
+      ..datum,
+      proof_hash: Some(short_hash),
+      claimable_after: tx_upper + default_review_window,
+    }
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_next, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, SubmitProof { proof_hash: short_hash }, tx)
+}
+
+// 4. Happy path: Supplier claims payment after review window passes unpaused.
+test success_claim_happy_path_after_review_window() {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(claimable, claimable + 60_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 5. Reject premature Claim before buyer's review window ends.
+test fail_claim_before_review_window_ends() fail {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(claimable - 1, claimable + 60_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 6. Reject Claim if supplier never submitted delivery proof.
+test fail_claim_without_delivery_proof() fail {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(2_000_000, 2_060_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 7. Buyer reclaims 100% after delivery_deadline if no proof was submitted.
+test success_reclaim_expired_when_no_proof() {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(
+        default_deadline + 1,
+        default_deadline + 60_000,
+      ),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, ReclaimExpired, tx)
+}
+
+// 8. Reject ReclaimExpired once supplier has already anchored delivery proof.
+test fail_reclaim_expired_when_proof_already_submitted() fail {
+  let datum = proof_submitted_datum(760_000)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(
+        default_deadline + 1,
+        default_deadline + 60_000,
+      ),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, ReclaimExpired, tx)
+}
+
+// 9. Buyer triggers one-time Fair-Hold Pause during the review window.
+test success_pause_within_review_window() {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  let tx_upper = 650_000
+  let expected_paused = paused_datum(claimable, tx_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 10. Reject Supplier Claim while the bounded Pause is active.
+test fail_pause_blocks_claim_while_active() fail {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(pause_expiry - 10_000, pause_expiry + 10_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 11. Anti-Griefing Invariant: Buyer cannot chain a second Pause!
+test fail_double_pause_rejected() fail {
+  let claimable = 1_500_000
+  let first_expiry = 1_250_000
+  let datum = paused_datum(claimable, first_expiry)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 900_000
+  let tx_upper = 950_000
+  let second_paused = paused_datum(claimable, tx_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(second_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 12. Security Exploit Defense: Reject Pause with inflated tx validity window
+//     attempting to stretch pause_until far into the future.
+test fail_pause_with_inflated_validity_window() fail {
+  let claimable = 50_000_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  // Span of 5,000,000 ms exceeds max_tx_validity_ms (900,000 ms)
+  let inflated_upper = 5_600_000
+  let stretched_paused =
+    paused_datum(claimable, inflated_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(stretched_paused, default_principal)],
+      validity_range: interval.between(tx_lower, inflated_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 13. Fair-Hold Guarantee: Once pause_until expires with no resolution,
+//     Supplier unilaterally claims payment!
+test success_claim_after_pause_expires() {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(pause_expiry, pause_expiry + 60_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 14. Arbitrator refunds Buyer during active dispute pause.
+test success_arbitrator_refunds_buyer_during_pause() {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(1_000_000, pause_expiry - 1),
+      extra_signatories: [arbitrator_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, ResolveDispute { release_to_supplier: False }, tx)
+}
+
+// 15. Arbitrator releases to Supplier during active dispute pause.
+test success_arbitrator_releases_to_supplier_during_pause() {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(1_000_000, pause_expiry - 1),
+      extra_signatories: [arbitrator_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, ResolveDispute { release_to_supplier: True }, tx)
+}
+
+// 16. Security Exploit Defense: Rogue Arbitrator cannot divert funds to themselves!
+test fail_arbitrator_steals_funds_in_resolve_dispute() fail {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [
+        mock_payout_output(VerificationKey(attacker_vkh), default_principal),
+      ],
+      validity_range: interval.between(1_000_000, pause_expiry - 1),
+      extra_signatories: [arbitrator_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, ResolveDispute { release_to_supplier: False }, tx)
+}
+
+// 17. Reject Arbitrator intervention after pause_until has expired.
+test fail_arbitrator_after_pause_expired() fail {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(pause_expiry - 1_000, pause_expiry),
+      extra_signatories: [arbitrator_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, ResolveDispute { release_to_supplier: False }, tx)
+}
+
+// 18. ContractsLibrary Settings Integration: Global pause_protocol blocks execution.
+test fail_when_protocol_settings_paused() fail {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(claimable, claimable + 60_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(True)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 19. Security Exploit Defense: Reject spending two Aequitas script UTxOs in one tx
+//     (anti double-satisfaction).
+test fail_double_satisfaction_two_script_inputs() fail {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let ref0 = mock_output_reference(0)
+  let ref1 = mock_output_reference(1)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [
+        mock_tranche_input(ref0, datum, default_principal),
+        mock_tranche_input(ref1, datum, default_principal),
+      ],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(claimable, claimable + 60_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 20. ContractsLibrary Pluggable Authorization: Buyer as a Smart Wallet / DAO
+//     Script credential triggers Pause via withdraw-0 authorization!
+test success_smart_wallet_script_authorization() {
+  let smart_buyer = Script(smart_wallet_script_hash)
+  let claimable = 760_000
+  let datum =
+    AequitasDatum { ..proof_submitted_datum(claimable), buyer: smart_buyer }
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  let tx_upper = 650_000
+  let expected_paused =
+    AequitasDatum {
+      ..datum,
+      pause_used: True,
+      pause_until: Some(tx_upper + default_max_pause),
+    }
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      withdrawals: [Pair(smart_buyer, 0)],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
