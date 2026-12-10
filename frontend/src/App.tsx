@@ -860,6 +860,17 @@ export function App() {
               <span className="brand-title">AEQUITAS</span>
               <span className="brand-subtitle">{t.brandSub}</span>
             </div>
+            <div className="brand-divider" />
+            <a
+              href="https://www.treetech.ar"
+              target="_blank"
+              rel="noreferrer"
+              className="treetech-pill"
+              title="Engineered by TreeTech (treetech.ar)"
+            >
+              <img src="/treetech-logo.png" alt="TreeTech" />
+              <span>TREETECH</span>
+            </a>
           </div>
 
           <div className="topbar-controls">
@@ -948,37 +959,46 @@ export function App() {
         </header>
       </div>
 
-      {/* MINIMALIST WHITE EDITORIAL HERO */}
+      {/* FLAGSHIP ARCHITECTURAL HERO STAGE */}
       <div className="hero-wrap">
         <section className="hero-inner">
           <div>
             <div className="eyebrow">{t.eyebrow}</div>
             <h1>{t.heroTitle}</h1>
             <p className="hero-quote">{t.heroQuote}</p>
+
+            <div className="hero-kpi-strip">
+              <div className="hero-kpi">
+                <div className="kpi-label">{t.kpiEscrows}</div>
+                <div className="kpi-value">{tranches.length}</div>
+              </div>
+              <div className="hero-kpi gold-accent">
+                <div className="kpi-label">{t.kpiValue}</div>
+                <div className="kpi-value">
+                  {formatAda(totalLockedLovelace)}
+                </div>
+              </div>
+              <div className="hero-kpi">
+                <div className="kpi-label">{t.kpiAlerts}</div>
+                <div
+                  className="kpi-value"
+                  style={{
+                    color:
+                      flaggedIncidents.length > 0 ? "#f87171" : "#ffffff",
+                  }}
+                >
+                  {flaggedIncidents.length}
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="kpi-grid">
-            <div className="kpi-card">
-              <div className="kpi-label">{t.kpiEscrows}</div>
-              <div className="kpi-value">{tranches.length}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">{t.kpiValue}</div>
-              <div className="kpi-value">{formatAda(totalLockedLovelace)}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">{t.kpiAlerts}</div>
-              <div
-                className="kpi-value"
-                style={{
-                  color:
-                    flaggedIncidents.length > 0
-                      ? "var(--err-text)"
-                      : "var(--navy-950)",
-                }}
-              >
-                {flaggedIncidents.length}
-              </div>
+          <div className="hero-visual-panel">
+            <div className="hero-emblem-frame">
+              <img
+                src="/aequitas-logo.jpg"
+                alt="Aequitas Protocol — Roman Balance Scale & Circuit Emblem"
+              />
             </div>
           </div>
         </section>
@@ -2026,6 +2046,55 @@ export function App() {
               </ul>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* --- TREETECH ENGINEERING STUDIO SIGNATURE BAND --- */}
+      <section className="treetech-studio-band">
+        <div className="treetech-studio-card">
+          <div className="treetech-studio-left">
+            <div className="treetech-logo-box">
+              <img src="/treetech-logo.png" alt="TreeTech Engineering Studio" />
+            </div>
+            <div>
+              <div className="eyebrow" style={{ marginBottom: 4 }}>
+                {lang === "es"
+                  ? "Estudio de Ingeniería de Software e IIoT"
+                  : "Software & Industrial IoT Engineering Studio"}
+              </div>
+              <h3
+                style={{
+                  margin: "0 0 6px",
+                  fontSize: 18,
+                  color: "var(--navy-950)",
+                }}
+              >
+                {lang === "es"
+                  ? "Desarrollado por TreeTech · Bahía Blanca, Argentina"
+                  : "Engineered by TreeTech · Bahía Blanca, Argentina"}
+              </h3>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 13.5,
+                  color: "var(--text-secondary)",
+                  lineHeight: 1.58,
+                }}
+              >
+                {lang === "es"
+                  ? "Conectamos procesos físicos, sistemas heterogéneos y backends concurrentes en Go con reglas de liquidación verificables en Cardano."
+                  : "Bridging industrial operations, heterogeneous data sources, and concurrent Go backends with deterministic settlement on Cardano."}
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://www.treetech.ar"
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-navy"
+          >
+            www.treetech.ar ↗
+          </a>
         </div>
       </section>
 
