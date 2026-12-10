@@ -22,6 +22,7 @@ import {
   PREPROD_SETTINGS_DEPLOYMENT,
   VERIFIED_PREPROD_TXS,
 } from "./preprodDeployment";
+import { WorkspacePreview } from "./WorkspacePreview";
 
 type ProviderKind = "koios" | "blockfrost" | "demeter";
 
@@ -306,6 +307,11 @@ export function App() {
   const [payloadSummary, setPayloadSummary] = useState(
     "Remito #2026-002 signed on reception; 120/120 units passed dimensional QA inspection.",
   );
+  const [attachedFileInfo, setAttachedFileInfo] = useState<{
+    name: string;
+    sizeBytes: number;
+    sha256: string;
+  } | null>(null);
   const [lastSealed, setLastSealed] = useState<AttestationRecord | null>(null);
 
   // External Webhook Simulator state
@@ -567,6 +573,20 @@ export function App() {
     } finally {
       setBusyAction("");
     }
+  };
+
+  const handleLocalFileSelect = async (file: File | undefined) => {
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const hashBuf = await crypto.subtle.digest("SHA-256", buf);
+    const sha256 = Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    setAttachedFileInfo({ name: file.name, sizeBytes: file.size, sha256 });
+    setEquipmentSource(`Local File: ${file.name} (${Math.ceil(file.size / 1024)} KB)`);
+    setPayloadSummary(
+      `Attached file "${file.name}" (${file.size} bytes) · File SHA-256: ${sha256}`,
+    );
   };
 
   const handleSealOnly = async (): Promise<AttestationRecord> => {
@@ -1667,6 +1687,36 @@ export function App() {
               </div>
 
               <div className="field">
+                <label>{t.lblFileDrop}</label>
+                <div className="file-dropzone">
+                  <input
+                    type="file"
+                    onChange={(e) =>
+                      void handleLocalFileSelect(e.target.files?.[0])
+                    }
+                  />
+                  <span
+                    style={{ fontSize: 12, color: "var(--text-muted)" }}
+                  >
+                    {t.fileDropHint}
+                  </span>
+                  {attachedFileInfo && (
+                    <div
+                      className="mono"
+                      style={{
+                        fontSize: 11.5,
+                        color: "var(--ok-text)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      ✓ {t.fileHashedMsg} {attachedFileInfo.name} →{" "}
+                      {shortHex(attachedFileInfo.sha256, 12, 10)}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="field">
                 <label>{t.lblEquipSource}</label>
                 <input
                   value={equipmentSource}
@@ -1871,23 +1921,23 @@ export function App() {
                   <tbody>
                     <tr>
                       <td>
-                        <strong>Starter B2B</strong>
+                        <strong>{t.plan1Name}</strong>
                       </td>
-                      <td>$49 / mo</td>
+                      <td>{t.plan1Price}</td>
                       <td>{t.plan1Scope}</td>
                     </tr>
                     <tr>
                       <td>
-                        <strong>Operations Pro</strong>
+                        <strong>{t.plan2Name}</strong>
                       </td>
-                      <td>$199 / mo</td>
+                      <td>{t.plan2Price}</td>
                       <td>{t.plan2Scope}</td>
                     </tr>
                     <tr>
                       <td>
-                        <strong>Enterprise IIoT</strong>
+                        <strong>{t.plan3Name}</strong>
                       </td>
-                      <td>$499 / mo</td>
+                      <td>{t.plan3Price}</td>
                       <td>{t.plan3Scope}</td>
                     </tr>
                   </tbody>
@@ -1951,6 +2001,9 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* --- INTERACTIVE 3-SCREEN PRODUCT WALKTHROUGH ("INSIDE THE PLATFORM") --- */}
+      <WorkspacePreview lang={lang} />
 
       {/* --- EDITORIAL LANDING BAND 1: 4-STAGE PROTOCOL MECHANICS --- */}
       <section className="landing-band">
