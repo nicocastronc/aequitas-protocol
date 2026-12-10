@@ -45,8 +45,8 @@ In the **AlphaGrowth Cardano DeFi Audit** (Cardano overall: `51.3 / 100` vs. Eth
 
 Cardano has basic multisigs and retail token vesting, but lacks **B2B operational payment accounts** with symmetric buyer/supplier dispute guarantees.
 
-### Future Industrial Synergy — TreeTech & Pleroma (ALCOA+)
-While Aequitas operates standalone for any B2B invoice or milestone contract, its **Go SaaS backend** is architected to connect natively with industrial monitoring systems such as [TreeTech](https://www.treetech.ar)'s **Pleroma** (which enforces **ALCOA+** data integrity across heterogeneous IIoT equipment). In future production rollouts, verified batch telemetry can automatically anchor delivery proofs or trigger the bounded review window upon threshold breaches.
+### Future Industrial Synergy — TreeTech & Pleroma Integration
+Aequitas itself does **not** claim to certify physical reality or replace industrial edge historians; it anchors **32-byte SHA-256 evidence commitments** (signed delivery receipts, invoices, QA reports, or machine batch digests) and enforces symmetric financial settlement rules on Cardano. Because its **Go SaaS backend** exposes clean REST and webhook seams, external industrial monitoring engines — such as [TreeTech](https://www.treetech.ar)'s **Pleroma** (which enforces **ALCOA+** data integrity at the equipment edge) — can feed verified batch digests or threshold excursion alerts directly into Aequitas payment workflows.
 
 ---
 
@@ -58,7 +58,7 @@ aequitas/
 ├── .env / .env.example         # Shared network & provider seam (Koios / Blockfrost / Demeter)
 ├── on-chain/                   # Aiken Plutus V3 validators + ContractsLibrary composition (20 tests)
 ├── off-chain/                  # MeshJS TypeScript SDK, CLI & preprod Settings deployment (12 tests)
-├── backend/                    # Go SaaS API — ALCOA+ SHA-256 sealing, B2B orders & Pleroma webhooks
+├── backend/                    # Go SaaS API — SHA-256 evidence sealing, B2B orders & incident webhooks
 ├── frontend/                   # React + Vite CIP-30 Preprod web application (`just frontend`)
 ├── devnet/                     # Yaci DevKit local Cardano chain & E2E integration tests
 ├── blueprint/                  # CIP-57 Plutus blueprint (generated artifact)

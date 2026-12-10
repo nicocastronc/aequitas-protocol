@@ -284,12 +284,12 @@ export function App() {
 
   // Buyer Fund Form state
   const [orderRef, setOrderRef] = useState("PO-2026-002");
-  const [buyerCompany, setBuyerCompany] = useState("BioLogix Pharma S.A.");
+  const [buyerCompany, setBuyerCompany] = useState("Austral Manufacturing S.A.");
   const [supplierCompany, setSupplierCompany] = useState(
-    "Andes CryoTransport SRL",
+    "Precision Components SRL",
   );
   const [serviceSla, setServiceSla] = useState(
-    "2°C–8°C Cold-Chain SLA + Signed ALCOA+ Telemetry Digest",
+    "Signed Delivery Receipt + Factory QA Tolerance Report (SHA-256)",
   );
   const [amountAda, setAmountAda] = useState("15");
   const [supplierAddrInput, setSupplierAddrInput] = useState("");
@@ -299,19 +299,19 @@ export function App() {
   // Supplier Proof Form state
   const [selectedTrancheKey, setSelectedTrancheKey] = useState<string>("");
   const [proofOrderRef, setProofOrderRef] = useState("PO-2026-002");
-  const [operatorId, setOperatorId] = useState("PLEROMA-EDGE-NODE-01");
+  const [operatorId, setOperatorId] = useState("QA-SIGNATORY-04");
   const [equipmentSource, setEquipmentSource] = useState(
-    "TreeTech Pleroma IIoT Gateway (PT100 + Modbus PLC)",
+    "Commercial Delivery Note & QA Certificate PDF",
   );
   const [payloadSummary, setPayloadSummary] = useState(
-    "Batch delivered within 2.3°C–5.4°C SLA; 0 excursions; signed remito #2026-002.",
+    "Remito #2026-002 signed on reception; 120/120 units passed dimensional QA inspection.",
   );
   const [lastSealed, setLastSealed] = useState<AttestationRecord | null>(null);
 
-  // Pleroma Webhook Simulator state
+  // External Webhook Simulator state
   const [alertOrderRef, setAlertOrderRef] = useState("PO-2026-002");
   const [alertMessage, setAlertMessage] = useState(
-    "Cold-chain sensor excursion +11.8°C (> +8.0°C SLA threshold) sustained for 22m on Pallet #04",
+    "QA / Monitoring Webhook: Post-delivery inspection flagged tolerance deviation on Lot #04 — hold recommended.",
   );
 
   useEffect(() => {
@@ -1388,7 +1388,7 @@ export function App() {
                                   fontWeight: 500,
                                 }}
                               >
-                                {t.verifiedAlcoa} ({matchedAtt.payload.orderRef}{" "}
+                                {t.verifiedRecord} ({matchedAtt.payload.orderRef}{" "}
                                 · {matchedAtt.payload.operatorId}): &ldquo;
                                 {matchedAtt.payload.payloadSummary}&rdquo;
                               </div>
@@ -1931,6 +1931,132 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* --- EDITORIAL LANDING BAND 1: 4-STAGE PROTOCOL MECHANICS --- */}
+      <section className="landing-band">
+        <div className="landing-inner">
+          <div className="section-head">
+            <div className="eyebrow">{t.landingFlowEyebrow}</div>
+            <h2>{t.landingFlowTitle}</h2>
+            <p>{t.landingFlowSub}</p>
+          </div>
+
+          <div className="flow-grid">
+            <article className="flow-card">
+              <span className="flow-num">{t.flow1Num}</span>
+              <h3>{t.flow1Title}</h3>
+              <p>{t.flow1Body}</p>
+            </article>
+            <article className="flow-card">
+              <span className="flow-num">{t.flow2Num}</span>
+              <h3>{t.flow2Title}</h3>
+              <p>{t.flow2Body}</p>
+            </article>
+            <article className="flow-card">
+              <span className="flow-num">{t.flow3Num}</span>
+              <h3>{t.flow3Title}</h3>
+              <p>{t.flow3Body}</p>
+            </article>
+            <article className="flow-card">
+              <span className="flow-num">{t.flow4Num}</span>
+              <h3>{t.flow4Title}</h3>
+              <p>{t.flow4Body}</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* --- EDITORIAL LANDING BAND 2: REAL-WORLD B2B USE CASES --- */}
+      <section className="landing-band subtle">
+        <div className="landing-inner">
+          <div className="section-head">
+            <div className="eyebrow">{t.landingUseEyebrow}</div>
+            <h2>{t.landingUseTitle}</h2>
+          </div>
+
+          <div className="usecase-grid">
+            <article className="usecase-card">
+              <span className="usecase-tag">{t.use1Tag}</span>
+              <h3>{t.use1Title}</h3>
+              <p>{t.use1Body}</p>
+            </article>
+            <article className="usecase-card">
+              <span className="usecase-tag">{t.use2Tag}</span>
+              <h3>{t.use2Title}</h3>
+              <p>{t.use2Body}</p>
+            </article>
+            <article className="usecase-card">
+              <span className="usecase-tag">{t.use3Tag}</span>
+              <h3>{t.use3Title}</h3>
+              <p>{t.use3Body}</p>
+            </article>
+            <article className="usecase-card">
+              <span className="usecase-tag">{t.use4Tag}</span>
+              <h3>{t.use4Title}</h3>
+              <p>{t.use4Body}</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* --- EDITORIAL LANDING BAND 3: ENGINEERING SCOPE (WHAT IT IS / IS NOT) --- */}
+      <section className="landing-band">
+        <div className="landing-inner">
+          <div className="section-head">
+            <div className="eyebrow">{t.scopeEyebrow}</div>
+            <h2>{t.scopeTitle}</h2>
+          </div>
+
+          <div className="scope-grid">
+            <div className="scope-box">
+              <h3>{t.scopeIsTitle}</h3>
+              <ul className="scope-items">
+                <li>{t.scopeIs1}</li>
+                <li>{t.scopeIs2}</li>
+                <li>{t.scopeIs3}</li>
+              </ul>
+            </div>
+
+            <div className="scope-box not-box">
+              <h3>{t.scopeNotTitle}</h3>
+              <ul className="scope-items">
+                <li>{t.scopeNot1}</li>
+                <li>{t.scopeNot2}</li>
+                <li>{t.scopeNot3}</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* --- CORPORATE FOOTER --- */}
+      <footer className="corp-footer">
+        <div className="corp-footer-inner">
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <AequitasLogoMark size={28} />
+            <span>{t.footerLine}</span>
+          </div>
+          <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+            <a href="https://www.treetech.ar" target="_blank" rel="noreferrer">
+              TreeTech Engineering ↗
+            </a>
+            <a
+              href="https://github.com/nicocastronc/aequitas-protocol"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub Repository ↗
+            </a>
+            <a
+              href={`https://preprod.cardanoscan.io/address/${PREPROD_IDENTIFIERS.aequitasScriptAddress}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Preprod Validator ↗
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -10,22 +10,22 @@ export const COPY = {
     settingsSyncing: "Syncing",
     settingsPaused: "Paused",
     settingsLive: "Operational",
-    goOnline: "Go ALCOA+ Engine",
-    goStandalone: "WebCrypto Standalone",
+    goOnline: "Go SaaS API",
+    goStandalone: "WebCrypto Mode",
     providerBtn: "Provider",
     connectWallet: "Connect Wallet",
     eyebrow: "TreeTech Engineering · Programmable Commercial Custody",
     heroTitle: "Equitable B2B settlements on Cardano.",
     heroQuote:
-      "In Roman jurisprudence, Aequitas is not blind punishment — it is the proportional scale that prevents either counterparty from dominating the other. Cryptographic ALCOA+ delivery proofs protect the buyer against non-delivery; a mathematically bounded, non-chainable dispute window protects the supplier's working capital.",
+      "In Roman jurisprudence, Aequitas is not blind punishment — it is the proportional scale that prevents either counterparty from dominating the other. Mandatory SHA-256 delivery commitments protect the buyer against non-delivery; a mathematically bounded, non-chainable dispute window protects the supplier's working capital.",
     kpiEscrows: "Active Escrows",
     kpiValue: "Protected Value",
-    kpiAlerts: "IIoT Alerts",
+    kpiAlerts: "Incident Flags",
     tabDashboard: "Active Settlements",
     tabBuyer: "New Payment Tranche",
-    tabSupplier: "Delivery Attestation",
+    tabSupplier: "Delivery Proof",
     tabArbitrator: "Arbitration",
-    tabBusiness: "Pleroma IIoT & Economics",
+    tabBusiness: "Webhooks & Economics",
     refreshBtn: "Refresh Ledger",
     syncingBtn: "Syncing…",
     dismiss: "Dismiss",
@@ -43,7 +43,7 @@ export const COPY = {
     validatorLabel: "Aequitas Validator",
 
     // Dashboard tab
-    alertPrefix: "Pleroma Operational Excursion",
+    alertPrefix: "Operational Incident Flagged",
     alertRecommend:
       "Recommended buyer action: activate the single bounded Fair-Hold review freeze.",
     dashTitle: "Active On-Chain Settlement Tranches",
@@ -56,7 +56,7 @@ export const COPY = {
       ") has already completed settlement. Create a new payment tranche to test the live state machine with your connected wallet.",
     singleHoldConsumed: "Single-Hold Consumed (Non-Chainable)",
     step1: "01. Funded",
-    step2: "02. ALCOA+ Attested",
+    step2: "02. SHA-256 Proof Anchored",
     step3Hold: "03. Bounded Hold Active",
     step3Inspect: "03. Inspection Window",
     step4: "04. Settlement Unlocked",
@@ -68,8 +68,8 @@ export const COPY = {
     deadlineHold: "Hold Auto-Expiry",
     deadlineInspect: "Inspection Remaining",
     onChainHash: "On-Chain SHA-256 Commitment:",
-    verifiedAlcoa: "Verified ALCOA+ Record",
-    btnSubmitProof: "Submit ALCOA+ Delivery Proof",
+    verifiedRecord: "Matched Off-Chain Evidence Record",
+    btnSubmitProof: "Anchor SHA-256 Delivery Proof",
     btnReclaim: "Reclaim Unproven Principal (Buyer)",
     btnPause: "Activate 1x Bounded Fair-Hold (Buyer)",
     btnArbSupplier: "Arbitrator: Release to Supplier",
@@ -93,17 +93,17 @@ export const COPY = {
       "Interactive Demo Profile (1h proof deadline · 3m inspection · 4m bounded hold)",
     profileProd:
       "Standard Commercial SLA (7d proof deadline · 48h inspection · 7d bounded hold)",
-    lblSla: "Commercial SLA Specification",
+    lblSla: "Commercial Deliverable & SLA Terms",
     btnFund: "Sign & Fund Tranche on Cardano Preprod",
     invTitle: "Symmetric Protocol Invariants",
     invDesc:
-      "Verified across 20 unit & exploit-defense tests in on-chain/validators/aequitas.ak.",
-    inv1Title: "Mandatory Cryptographic Proof",
+      "Enforced deterministically on-chain and verified across 20 unit & exploit-defense tests in Aiken.",
+    inv1Title: "Mandatory Evidence Commitment",
     inv1Body:
-      "The supplier cannot withdraw principal while proof_hash == None. If delivery_deadline passes without evidence, the buyer recovers 100% via ReclaimExpired.",
+      "The supplier cannot withdraw principal while proof_hash == None. If delivery_deadline passes without an anchored 32-byte digest, the buyer recovers 100% via ReclaimExpired.",
     inv2Title: "Bounded, Non-Chainable Hold (Anti-Griefing)",
     inv2Body:
-      "During inspection, the buyer may invoke Pause exactly once (pause_used flips permanently to True). Transaction validity spans are capped at 15 minutes so future deadlines cannot be artificially inflated.",
+      "During inspection, the buyer may invoke Pause exactly once (pause_used flips permanently to True). Transaction validity spans are capped at 15 minutes so future deadlines cannot be artificially stretched.",
     inv3Title: "Automatic Expiry Fallback",
     inv3Body:
       "If no arbitration ruling occurs before pause_until, arbitrator authority expires and the supplier regains unilateral Claim rights.",
@@ -112,23 +112,23 @@ export const COPY = {
       "Actor permissions compose natively with contracts_library/authorization.is_authorized (key signatures and script withdraw-0).",
 
     // Supplier tab
-    supTitle: "Seal ALCOA+ Delivery Attestation",
+    supTitle: "Seal & Anchor Delivery Evidence (SHA-256)",
     supDesc:
-      "Computes a canonical 32-byte SHA-256 digest and anchors it into the tranche UTxO inline datum via SubmitProof.",
+      "Canonicalizes commercial delivery metadata into a deterministic 32-byte SHA-256 digest and anchors it into the tranche UTxO inline datum via SubmitProof.",
     lblTargetTranche: "Target Funded Tranche (Awaiting Proof)",
     selectTranchePlaceholder: "-- Select funded tranche UTxO --",
-    lblOperatorId: "Operator / Edge Node ID (Attributable)",
-    lblEquipSource: "Equipment / Data Source",
-    lblSummary: "Batch Compliance & Delivery Summary (Legible)",
+    lblOperatorId: "Author / Signatory / Node ID",
+    lblEquipSource: "Document or System Source",
+    lblSummary: "Delivery Receipt / Milestone Summary",
     btnHashOnly: "Compute SHA-256 Only",
     btnSealAnchor: "Seal & Anchor Proof on Cardano Preprod",
-    inspTitle: "Canonical Digest Inspector",
+    inspTitle: "Canonical SHA-256 Commitment Inspector",
     inspDesc:
-      "High-frequency operational logs remain off-chain; Cardano anchors the 32-byte commitment driving settlement rules.",
+      "Documents and operational logs stay off-chain for privacy and zero bloat; Cardano anchors the immutable 32-byte SHA-256 fingerprint that unlocks settlement.",
     lblCommitment: "32-Byte SHA-256 Commitment",
-    lblCanonicalJson: "Canonical ALCOA+ JSON Payload",
+    lblCanonicalJson: "Canonical JSON Evidence Record",
     inspEmpty:
-      "Compute or submit an attestation to inspect the deterministic JSON structure and its 256-bit digest.",
+      "Compute or submit a delivery proof to inspect the deterministic JSON structure and its 256-bit SHA-256 digest.",
 
     // Arbitrator tab
     arbTitle: "Neutral Arbitration Queue",
@@ -141,31 +141,93 @@ export const COPY = {
     btnReleaseSupplier: "Release Principal to Supplier",
     btnRefundBuyer: "Refund Principal to Buyer",
 
-    // Business & Pleroma tab
-    pleromaTitle: "Pleroma IIoT Webhook Integration",
+    // Business & Webhook tab
+    pleromaTitle: "External Incident Webhook Receiver",
     pleromaDesc:
-      "Connects industrial monitoring platforms (such as TreeTech's Pleroma) to the Go SaaS API (POST /api/webhooks/pleroma) so verified SLA excursions immediately flag an order for bounded hold.",
+      "Exposes POST /api/webhooks/pleroma on the Go SaaS API so external monitoring systems or QA pipelines can flag an active purchase order for buyer review before settlement unlocks.",
     lblMonitoredOrder: "Monitored Purchase Order Reference",
-    lblExcursionEvent: "Operational Excursion Event",
-    btnSimWebhook: "Simulate Pleroma Excursion Webhook",
+    lblExcursionEvent: "Incident / SLA Deviation Payload",
+    btnSimWebhook: "Simulate Incoming Incident Webhook",
     revTitle: "B2B SaaS Revenue Model",
     revDesc:
       "Targets measured AlphaGrowth Cardano DeFi gaps: Business Smart Accounts (50.0/100) & Treasury (43.8/100).",
     thPlan: "Plan",
     thSub: "Subscription",
     thScope: "Operational Scope",
-    plan1Scope: "Up to 5 supplier streams + ALCOA+ SHA-256 sealing",
+    plan1Scope: "Up to 5 supplier streams + SHA-256 evidence ledger",
     plan2Scope: "30 active streams + Smart Wallet M-of-N + Go REST API",
-    plan3Scope: "Unlimited streams + Pleroma automated alert webhooks",
+    plan3Scope: "Unlimited streams + external ERP / IIoT incident webhooks",
     unitEcon:
-      "Unit Economics: 15 Operations Pro SMEs generate ~$3,000 MRR ($36k ARR) on lightweight non-custodial infrastructure, supplemented by an optional 20 bps (0.2%) settlement fee on high-volume industrial contracts.",
+      "Unit Economics: 15 Operations Pro SMEs generate ~$3,000 MRR ($36k ARR) on lightweight non-custodial infrastructure, supplemented by an optional 20 bps (0.2%) settlement fee on high-volume contracts.",
     auditTitle: "Verified Cardano Preprod Deployment & Audit Trail",
     auditDescPrefix: "Live transactions executed against",
     thStage: "Lifecycle Stage",
     thRole: "Role",
     thVerification: "On-Chain Verification",
     thTx: "Transaction",
+
+    // --- EDITORIAL BELOW-THE-FOLD LANDING ---
+    landingFlowEyebrow: "Protocol Mechanics",
+    landingFlowTitle: "How the symmetric settlement scale operates",
+    landingFlowSub:
+      "Four deterministic stages separating off-chain commercial documentation from on-chain financial enforcement.",
+    flow1Num: "01",
+    flow1Title: "Commercial Lock",
+    flow1Body:
+      "The buyer funds a tranche on Cardano specifying the supplier, a pre-agreed neutral arbitrator, delivery deadline, inspection window, and maximum hold duration.",
+    flow2Num: "02",
+    flow2Title: "SHA-256 Proof Anchor",
+    flow2Body:
+      "Before deadline, the supplier anchors a 32-byte SHA-256 fingerprint of the delivery receipt or batch report. If no proof arrives, the buyer reclaims 100%.",
+    flow3Num: "03",
+    flow3Title: "Single Bounded Hold",
+    flow3Body:
+      "During inspection, the buyer can freeze settlement once if defects or alerts arise. On-chain rules cap the duration and forbid chaining a second hold.",
+    flow4Num: "04",
+    flow4Title: "Equitable Finality",
+    flow4Body:
+      "Either the arbitrator settles the dispute within the active window, or the hold expires automatically and the supplier claims payment unilaterally.",
+
+    landingUseEyebrow: "Real-World Applications",
+    landingUseTitle: "Built for commercial operations where blind vesting fails",
+    use1Tag: "B2B Supply & Manufacturing",
+    use1Title: "Milestone Vendor Procurement",
+    use1Body:
+      "Industrial buyers lock staged supplier payments against signed delivery notes, factory QA certificates, and customs clearance hashes without paying 2–3% bank escrow fees.",
+    use2Tag: "Cross-Border Engineering",
+    use2Title: "International Technical & Software Contracts",
+    use2Body:
+      "Agencies and engineering studios receive cryptographic assurance that locked client funds cannot be frozen indefinitely after deliverable hashes are anchored.",
+    use3Tag: "External IIoT Integration",
+    use3Title: "Cold-Chain & Monitored Logistics",
+    use3Body:
+      "When paired with external industrial historians that capture edge data under ALCOA+ principles (such as TreeTech's Pleroma), threshold excursions can flag an order via webhook before funds unlock.",
+    use4Tag: "Cardano Native Governance",
+    use4Title: "DAO & Smart Wallet Vendor Operations",
+    use4Body:
+      "Composes natively with IOG ContractsLibrary Smart Wallets and DAOs so on-chain treasuries can pay real-world contractors with enforceable accountability.",
+
+    scopeEyebrow: "Engineering Transparency",
+    scopeTitle: "What Aequitas is — and what it is not",
+    scopeIsTitle: "What Aequitas Is",
+    scopeIs1:
+      "A non-custodial Plutus V3 settlement validator enforcing symmetric deadlines, single-use dispute holds, and direct two-party arbitration payouts.",
+    scopeIs2:
+      "A deterministic SHA-256 commitment layer linking off-chain commercial records or external telemetry digests to Cardano UTxOs.",
+    scopeIs3:
+      "A composable B2B SaaS workflow built cleanly on cardano-init and IOG's ContractsLibrary (Settings + pluggable Credential authorization).",
+    scopeNotTitle: "What Aequitas Is Not",
+    scopeNot1:
+      "Not a physical oracle claiming that a web form alone certifies real-world quality or regulatory compliance (such as GxP / ALCOA+) without an audited edge source.",
+    scopeNot2:
+      "Not an unilateral buyer freeze button: the validator mathematically prevents extending, repeating, or chaining holds to trap supplier liquidity.",
+    scopeNot3:
+      "Not a custodian of funds: neither the Go SaaS API nor the neutral arbitrator can ever route locked ADA anywhere except the contractual Buyer or Supplier.",
+
+    footerLine:
+      "Aequitas Protocol · Engineered by TreeTech (Bahía Blanca, Argentina) for the Cardano DevX Hackathon 2026.",
   },
+
   es: {
     brandSub: "Protocolo · Cardano",
     preprodChip: "Red Preprod",
@@ -173,22 +235,22 @@ export const COPY = {
     settingsSyncing: "Sincronizando",
     settingsPaused: "Pausado",
     settingsLive: "Operativo",
-    goOnline: "Motor Go ALCOA+",
+    goOnline: "API SaaS Go",
     goStandalone: "Modo WebCrypto",
     providerBtn: "Proveedor",
     connectWallet: "Conectar Wallet",
     eyebrow: "TreeTech Ingeniería · Custodia Comercial Programable",
     heroTitle: "Liquidaciones B2B equitativas en Cardano.",
     heroQuote:
-      "En la jurisprudencia romana, Aequitas no es el castigo ciego: es la balanza proporcional que impide que una parte domine a la otra. Las pruebas criptográficas de entrega bajo principios ALCOA+ protegen al comprador frente al incumplimiento; un freno de disputa matemáticamente acotado y no encadenable protege el capital de trabajo del proveedor.",
+      "En la jurisprudencia romana, Aequitas no es el castigo ciego: es la balanza proporcional que impide que una parte domine a la otra. Los compromisos criptográficos SHA-256 de entrega protegen al comprador frente al incumplimiento; un freno de disputa matemáticamente acotado y no encadenable protege el capital de trabajo del proveedor.",
     kpiEscrows: "Custodias Activas",
     kpiValue: "Capital Protegido",
-    kpiAlerts: "Alertas IIoT",
+    kpiAlerts: "Alertas Activas",
     tabDashboard: "Pagos Activos",
     tabBuyer: "Nuevo Tramo (Comprador)",
-    tabSupplier: "Atestación de Entrega",
+    tabSupplier: "Prueba de Entrega",
     tabArbitrator: "Arbitraje Neutral",
-    tabBusiness: "Pleroma IIoT y Negocio",
+    tabBusiness: "Webhooks y Negocio",
     refreshBtn: "Actualizar Red",
     syncingBtn: "Sincronizando…",
     dismiss: "Cerrar",
@@ -206,7 +268,7 @@ export const COPY = {
     validatorLabel: "Validador Aequitas",
 
     // Dashboard tab
-    alertPrefix: "Desvío Operativo Pleroma IIoT",
+    alertPrefix: "Incidente Operativo Reportado",
     alertRecommend:
       "Acción sugerida al comprador: activar el Freno Justo único acotado.",
     dashTitle: "Tramos de Liquidación Activos On-Chain",
@@ -219,7 +281,7 @@ export const COPY = {
       ") ya completó su liquidación al proveedor. Creá un nuevo tramo de pago para probar la máquina de estados en vivo con tu wallet conectada.",
     singleHoldConsumed: "Freno Único Consumido (No Encadenable)",
     step1: "01. Fondeado",
-    step2: "02. Prueba ALCOA+",
+    step2: "02. Hash SHA-256 Anclado",
     step3Hold: "03. Freno Justo Activo",
     step3Inspect: "03. Ventana de Revisión",
     step4: "04. Cobro Habilitado",
@@ -231,8 +293,8 @@ export const COPY = {
     deadlineHold: "Vencimiento del Freno",
     deadlineInspect: "Revisión Restante",
     onChainHash: "Compromiso SHA-256 On-Chain:",
-    verifiedAlcoa: "Registro ALCOA+ Verificado",
-    btnSubmitProof: "Subir Prueba de Entrega ALCOA+",
+    verifiedRecord: "Evidencia Off-Chain Vinculada",
+    btnSubmitProof: "Anclar Prueba SHA-256 de Entrega",
     btnReclaim: "Recuperar Capital Vencido (Comprador)",
     btnPause: "Activar 1x Freno Justo Acotado (Comprador)",
     btnArbSupplier: "Árbitro: Liberar al Proveedor",
@@ -256,42 +318,42 @@ export const COPY = {
       "Modo Demo Interactiva (1h límite entrega · 3m revisión · 4m freno justo)",
     profileProd:
       "SLA Comercial Estándar (7d límite entrega · 48h revisión · 7d freno justo)",
-    lblSla: "Condiciones de SLA Comercial",
+    lblSla: "Entregable y Condiciones de SLA",
     btnFund: "Firmar y Fondear Tramo en Cardano Preprod",
     invTitle: "Garantías Simétricas del Protocolo",
     invDesc:
-      "Verificadas con 20 tests unitarios y anti-exploits en on-chain/validators/aequitas.ak.",
-    inv1Title: "Prueba Criptográfica Obligatoria",
+      "Ejecutadas de forma determinística on-chain y verificadas con 20 tests unitarios y anti-exploits en Aiken.",
+    inv1Title: "Compromiso de Evidencia Obligatorio",
     inv1Body:
-      "El proveedor no puede retirar fondos mientras proof_hash == None. Si vence delivery_deadline sin evidencia, el comprador recupera el 100% con ReclaimExpired.",
+      "El proveedor no puede retirar fondos mientras proof_hash == None. Si vence delivery_deadline sin anclar un hash de 32 bytes, el comprador recupera el 100% con ReclaimExpired.",
     inv2Title: "Freno Acotado y No Encadenable (Anti-Abuso)",
     inv2Body:
-      "Durante la revisión, el comprador puede ejecutar Pause una única vez (pause_used pasa a True para siempre). El rango de validez de la transacción se limita a 15 minutos para impedir inflar fechas futuras.",
+      "Durante la revisión, el comprador puede ejecutar Pause una única vez (pause_used pasa a True para siempre). El rango de validez de la transacción se limita a 15 minutos para impedir estirar plazos.",
     inv3Title: "Desbloqueo Automático al Vencer",
     inv3Body:
-      "Si el árbitro no emite laudo antes de pause_until, su autoridad caduca y el proveedor recupera automáticamente el derecho de cobro (Claim).",
+      "Si el árbitro no resuelve antes de pause_until, su autoridad caduca y el proveedor recupera automáticamente el derecho de cobro (Claim).",
     inv4Title: "Compatible con Smart Wallet y DAO",
     inv4Body:
       "Los permisos usan contracts_library/authorization.is_authorized (soportando tanto claves simples como multifirmas / Smart Wallets vía withdraw-0).",
 
     // Supplier tab
-    supTitle: "Sellar Atestación de Entrega ALCOA+",
+    supTitle: "Sellar y Anclar Evidencia de Entrega (SHA-256)",
     supDesc:
-      "Calcula un hash canónico SHA-256 de 32 bytes y lo ancla en el Datum inline del UTxO mediante SubmitProof.",
+      "Estructura la evidencia comercial en un JSON canónico, calcula su huella SHA-256 de 32 bytes y la ancla en el Datum inline del UTxO mediante SubmitProof.",
     lblTargetTranche: "Tramo Fondeado (Esperando Prueba)",
     selectTranchePlaceholder: "-- Seleccioná un UTxO fondeado --",
-    lblOperatorId: "ID de Operador / Nodo Edge (Atribuible)",
-    lblEquipSource: "Equipo / Fuente de Datos",
-    lblSummary: "Resumen de Cumplimiento y Remito (Legible)",
+    lblOperatorId: "Autor / Firmante / ID de Origen",
+    lblEquipSource: "Documento o Sistema de Origen",
+    lblSummary: "Resumen de Remito / Entregable",
     btnHashOnly: "Solo Calcular SHA-256",
     btnSealAnchor: "Sellar y Anclar Prueba en Cardano Preprod",
-    inspTitle: "Inspector de Digest Canónico",
+    inspTitle: "Inspector de Compromiso SHA-256",
     inspDesc:
-      "La telemetría de alta velocidad queda off-chain sin pagar comisiones por lectura; Cardano ancla el compromiso de 32 bytes que gobierna el dinero.",
-    lblCommitment: "Compromiso SHA-256 (32 Bytes)",
-    lblCanonicalJson: "Payload JSON Canónico ALCOA+",
+      "Los documentos y registros quedan off-chain por privacidad y eficiencia; Cardano ancla únicamente la huella inmutable de 32 bytes que habilita la liquidación.",
+    lblCommitment: "Huella SHA-256 (32 Bytes)",
+    lblCanonicalJson: "Registro JSON Canónico de Evidencia",
     inspEmpty:
-      "Calculá o enviá una atestación para inspeccionar el JSON determinístico y su hash de 256 bits.",
+      "Calculá o enviá una prueba de entrega para inspeccionar el JSON determinístico y su digest SHA-256 de 256 bits.",
 
     // Arbitrator tab
     arbTitle: "Cola de Arbitraje Neutral",
@@ -305,30 +367,91 @@ export const COPY = {
     btnReleaseSupplier: "Liberar Pago al Proveedor",
     btnRefundBuyer: "Reembolsar Capital al Comprador",
 
-    // Business & Pleroma tab
-    pleromaTitle: "Integración Webhook con Pleroma IIoT",
+    // Business & Webhook tab
+    pleromaTitle: "Receptor Webhook de Incidentes Externos",
     pleromaDesc:
-      "Conecta plataformas de monitoreo industrial (como Pleroma de TreeTech) con la API SaaS en Go (POST /api/webhooks/pleroma) para que un desvío de SLA marque la orden para freno preventivo.",
+      "Expone POST /api/webhooks/pleroma en la API SaaS en Go para que sistemas externos de monitoreo o control de calidad marquen una orden activa antes de que se libere el pago.",
     lblMonitoredOrder: "Orden de Compra Monitoreada",
-    lblExcursionEvent: "Evento de Desvío Operativo",
-    btnSimWebhook: "Simular Webhook de Alerta Pleroma",
+    lblExcursionEvent: "Detalle del Incidente / Desvío de SLA",
+    btnSimWebhook: "Simular Webhook de Incidente Externo",
     revTitle: "Modelo de Ingresos SaaS B2B",
     revDesc:
       "Ataca brechas medidas por AlphaGrowth en Cardano DeFi: Business Smart Accounts (50.0/100) y Treasury (43.8/100).",
     thPlan: "Plan",
     thSub: "Suscripción",
     thScope: "Alcance Operativo",
-    plan1Scope: "Hasta 5 flujos de proveedores + sellado SHA-256 ALCOA+",
+    plan1Scope: "Hasta 5 flujos de proveedores + registro de evidencia SHA-256",
     plan2Scope: "30 flujos activos + Smart Wallet M-de-N + API REST en Go",
-    plan3Scope: "Flujos ilimitados + webhooks automáticos con Pleroma IIoT",
+    plan3Scope: "Flujos ilimitados + webhooks externos ERP / monitoreo IIoT",
     unitEcon:
-      "Unit Economics: Con solo 15 PyMEs en Operations Pro se generan ~USD 3,000 MRR (USD 36k ARR) sobre infraestructura no custodial liviana, más un micro-fee opcional de 20 bps (0.2%) en liquidaciones industriales de gran volumen.",
+      "Unit Economics: Con solo 15 PyMEs en Operations Pro se generan ~USD 3,000 MRR (USD 36k ARR) sobre infraestructura no custodial liviana, más un micro-fee opcional de 20 bps (0.2%) en contratos de alto volumen.",
     auditTitle: "Despliegue y Trazabilidad Verificada en Cardano Preprod",
     auditDescPrefix: "Transacciones reales ejecutadas contra",
     thStage: "Etapa del Ciclo",
     thRole: "Actor",
     thVerification: "Verificación On-Chain",
     thTx: "Transacción",
+
+    // --- EDITORIAL BELOW-THE-FOLD LANDING ---
+    landingFlowEyebrow: "Mecánica del Protocolo",
+    landingFlowTitle: "Cómo opera la balanza de liquidación simétrica",
+    landingFlowSub:
+      "Cuatro etapas determinísticas que separan la documentación comercial off-chain de la ejecución financiera on-chain.",
+    flow1Num: "01",
+    flow1Title: "Custodia Comercial",
+    flow1Body:
+      "El comprador fondea un tramo en Cardano definiendo proveedor, árbitro neutral preacordado, fecha límite de entrega, ventana de revisión y duración máxima del freno.",
+    flow2Num: "02",
+    flow2Title: "Anclaje SHA-256",
+    flow2Body:
+      "Antes del vencimiento, el proveedor ancla la huella SHA-256 de 32 bytes del remito, factura o reporte de lote. Si no entrega evidencia, el comprador recupera el 100%.",
+    flow3Num: "03",
+    flow3Title: "Freno Único Acotado",
+    flow3Body:
+      "Durante la revisión, el comprador puede pausar el desembolso una sola vez ante defectos o alertas. El contrato limita su duración y prohíbe encadenar pausas.",
+    flow4Num: "04",
+    flow4Title: "Liquidación Equitativa",
+    flow4Body:
+      "O bien el árbitro resuelve la disputa dentro de la ventana activa, o el freno caduca solo y el proveedor cobra directamente sin depender del comprador.",
+
+    landingUseEyebrow: "Casos de Uso Reales",
+    landingUseTitle: "Diseñado para operaciones B2B donde el vesting ciego falla",
+    use1Tag: "Industria y Manufactura",
+    use1Title: "Compras a Proveedores por Hitos",
+    use1Body:
+      "Empresas industriales programan pagos por tramos contra remitos firmados, certificados de calidad y despachos sin pagar el 2%–3% de un fideicomiso o carta de crédito bancaria.",
+    use2Tag: "Servicios e Ingeniería B2B",
+    use2Title: "Contratos Técnicos y Software Internacional",
+    use2Body:
+      "Estudios de ingeniería y contratistas obtienen garantía matemática de que los fondos del cliente están disponibles y no pueden ser congelados indefinidamente tras entregar.",
+    use3Tag: "Integración con Monitoreo IIoT",
+    use3Title: "Cadena de Frío y Logística Monitoreada",
+    use3Body:
+      "Al conectarse por API/webhook con historiadores industriales externos que sí aplican integridad ALCOA+ en origen (como Pleroma de TreeTech), un desvío físico alerta al comprador antes del desbloqueo.",
+    use4Tag: "Gobernanza Nativa en Cardano",
+    use4Title: "Proveedores de DAOs y Smart Wallets",
+    use4Body:
+      "Se compone nativamente con Smart Wallets y DAOs de ContractsLibrary (IOG) para que tesorerías on-chain contraten proveedores reales con rendición de cuentas.",
+
+    scopeEyebrow: "Transparencia de Ingeniería",
+    scopeTitle: "Qué es Aequitas — y qué NO es",
+    scopeIsTitle: "Qué SÍ es Aequitas",
+    scopeIs1:
+      "Un validador Plutus V3 no custodial que ejecuta plazos simétricos, frenos de disputa de un solo uso y pagos arbitrales directos entre partes.",
+    scopeIs2:
+      "Una capa determinística de compromisos SHA-256 que vincula documentos comerciales o resúmenes de sistemas externos con UTxOs de Cardano.",
+    scopeIs3:
+      "Un flujo SaaS B2B componible construido sobre cardano-init y ContractsLibrary de IOG (Settings + autorización pluggable por Credential).",
+    scopeNotTitle: "Qué NO es Aequitas",
+    scopeNot1:
+      "No es un oráculo mágico ni pretende que cargar un formulario web certifique por sí solo calidad física o cumplimiento regulatorio (como ALCOA+) sin una fuente auditada en origen.",
+    scopeNot2:
+      "No es un botón de pausa unilateral e infinito: el contrato impide matemáticamente repetir, estirar o encadenar frenos para retener la liquidez del proveedor.",
+    scopeNot3:
+      "No es un custodio intermediario: ni el backend SaaS en Go ni el árbitro pueden desviar jamás los fondos bloqueados hacia otra dirección que no sea Comprador o Proveedor.",
+
+    footerLine:
+      "Aequitas Protocol · Ingeniería por TreeTech (Bahía Blanca, Argentina) para el Cardano DevX Hackathon 2026.",
   },
 } as const;
 
@@ -349,7 +472,7 @@ export function getStatusBadge(
       case "IN_REVIEW":
         return { cls: "badge warn", label: "En Ventana de Revisión" };
       default:
-        return { cls: "badge info", label: "Esperando Prueba de Entrega" };
+        return { cls: "badge info", label: "Esperando Prueba SHA-256" };
     }
   }
   switch (status) {
@@ -364,6 +487,6 @@ export function getStatusBadge(
     case "IN_REVIEW":
       return { cls: "badge warn", label: "Buyer Inspection Window" };
     default:
-      return { cls: "badge info", label: "Awaiting Delivery Proof" };
+      return { cls: "badge info", label: "Awaiting SHA-256 Proof" };
   }
 }

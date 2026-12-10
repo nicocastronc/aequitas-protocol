@@ -126,7 +126,7 @@ func NewServer(store *Store) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"service":               "aequitas-saas-backend",
 			"status":                "ok",
-			"engine":                "go-stdlib-alcoa-v1",
+			"engine":                "go-stdlib-sha256-v1",
 			"network":               "preprod",
 			"settingsPolicyId":      PreprodSettingsPolicyID,
 			"settingsScriptAddress": PreprodSettingsAddress,
@@ -135,7 +135,7 @@ func NewServer(store *Store) http.Handler {
 			"pricingTiers": []map[string]any{
 				{"tier": "Starter", "priceUsdMonth": 49, "activeStreams": 5},
 				{"tier": "Operations Pro", "priceUsdMonth": 199, "activeStreams": 30},
-				{"tier": "Enterprise IIoT", "priceUsdMonth": 499, "activeStreams": "Unlimited + Pleroma ALCOA+ Webhooks"},
+				{"tier": "Enterprise IIoT", "priceUsdMonth": 499, "activeStreams": "Unlimited + External IIoT Webhooks"},
 			},
 		})
 	})
