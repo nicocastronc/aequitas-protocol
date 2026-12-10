@@ -82,13 +82,26 @@ aequitas/
 
 ---
 
-## 4. Preprod Deployment (To Be Populated Upon Deployment)
+## 4. Preprod Deployment (Live & Verified on Cardano Preprod)
 
-| Component | Network | Hash / Address / Policy ID |
+The protocol's `ContractsLibrary` **Settings** instance and the parameterized **`aequitas` Plutus V3 spending validator** are deployed and verified end-to-end on **Cardano Preprod** (deployment config persisted in [`off-chain/settings.json`](off-chain/settings.json)):
+
+| Component | Network | Identifier / Address |
 |---|---|---|
-| `Settings` NFT Policy ID (`ContractsLibrary`) | `preprod` | `TBD — populated after preprod deploy` |
-| `aequitas` Spending Validator Address | `preprod` | `TBD — populated after preprod deploy` |
-| `aequitas` Tranche / Receipt Policy ID | `preprod` | `TBD — populated after preprod deploy` |
+| `Settings` NFT Policy ID (`ContractsLibrary`) | `preprod` | `5e34d80c45e2744833f32136c5588cf5f77b04e292eb61f1544d5a04` |
+| `Settings` NFT Asset Name (hex `"settings"`) | `preprod` | `73657474696e6773` |
+| `Settings` Script Address (`ContractsLibrary`) | `preprod` | `addr_test1wp0rfkqvgh38gjpn7vsnd32c3n6lw7cyu2fwkc0323x45pq9a3h2w` |
+| `aequitas` Spending Validator Script Hash | `preprod` | `567ce3e9d89a218d272e9700d4bdb35577ddb287a3fcec2d3fd48ba9` |
+| `aequitas` Spending Validator Address | `preprod` | `addr_test1wpt8eclfmzdzrrf896tsp49akd2h0hdjs73lempd8l2gh2gw9clpl` |
+
+### Verified Preprod Transactions
+
+| Step | Action | Transaction Hash (Cardanoscan Preprod) |
+|---|---|---|
+| 1 | Launch `ContractsLibrary` `Settings` (`pause_protocol = false`) | [`16e627894a0dd06a1bac3dee1f27ce49a1438e983eca843ffda10ce071d10e0f`](https://preprod.cardanoscan.io/transaction/16e627894a0dd06a1bac3dee1f27ce49a1438e983eca843ffda10ce071d10e0f) |
+| 2 | Fund B2B Payment Tranche (`10 tADA` locked at `aequitas`) | [`39377c2df0e9c1079f45a4a3fd1bc448606c779cdd65ea4e7c3aeb34fb9f5cb2`](https://preprod.cardanoscan.io/transaction/39377c2df0e9c1079f45a4a3fd1bc448606c779cdd65ea4e7c3aeb34fb9f5cb2) |
+| 3 | `SubmitProof` (Plutus V3 + `Settings` ref input + SHA-256 `c69a30b5…`) | [`b6ab0ce8f3d7fa9e5301285a3741708d54a1c84452dbde157f6675222cd18e99`](https://preprod.cardanoscan.io/transaction/b6ab0ce8f3d7fa9e5301285a3741708d54a1c84452dbde157f6675222cd18e99) |
+| 4 | `Claim` (Plutus V3 + `Settings` ref input → principal settled to Supplier) | [`2659f515a97c55c4a692cb9b19e7d0217f29f01270a6f3729cc358f35f16bb59`](https://preprod.cardanoscan.io/transaction/2659f515a97c55c4a692cb9b19e7d0217f29f01270a6f3729cc358f35f16bb59) |
 
 ---
 

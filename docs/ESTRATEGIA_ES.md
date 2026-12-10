@@ -107,7 +107,8 @@ Aequitas cubre exactamente el vacío de **cuentas operativas B2B con reglas de p
 
 ## 4. Plan de Ejecución (Jueves a Domingo)
 
-- [x] **Jueves 10 (Hoy, antes de 20:59 AR / 23:59 UTC):** Proyecto `aequitas` creado con primer commit puro de `cardano-init` (`8e855c1`) → subir a repo público de GitHub → enviar **Kickoff Form**.
-- [ ] **Viernes 11:** Implementar `on-chain/validators/aequitas.ak` + los 9 tests unitarios en Aiken + actualizar `off-chain/` builders y sus tests.
-- [ ] **Sábado 12:** Levantar servicio SaaS en **Go** (`backend/`) + **Frontend** (`just frontend`) + desplegar `Settings` y `aequitas` en **`preprod`** (copiar direcciones y Policy IDs al `README.md`).
-- [ ] **Domingo 13 (antes de 15:00 AR / 18:00 UTC):** Validar `just build`, `just test` y `just frontend` de punta a punta, pulir `README.md` / PDF de pitch si hace falta, y enviar commit final.
+- [x] **Jueves 10 (Hoy, antes de 20:59 AR / 23:59 UTC):** Proyecto `aequitas` creado con primer commit puro de `cardano-init` (`8e855c1`) → subido a repo público de GitHub (`nicocastronc/aequitas-protocol`) → Kickoff Form enviado.
+- [x] **Fase 1 y 2 Completadas (Hoy mismo):** Validador Plutus V3 `on-chain/validators/aequitas.ak` + 20 tests unitarios y de seguridad en Aiken + `AequitasContract` en MeshJS con soporte multi-proveedor (Koios / Blockfrost / Demeter / Yaci) + 12 tests unitarios off-chain.
+- [x] **Fase 3 Completada (Hoy mismo):** `Settings` (`5e34d80c45e2744833f32136c5588cf5f77b04e292eb61f1544d5a04`) y `aequitas` (`addr_test1wpt8eclfmzdzrrf896tsp49akd2h0hdjs73lempd8l2gh2gw9clpl`) desplegados y verificados con ciclo real completo en **Cardano Preprod** y documentados en `README.md`.
+- [ ] **Fase 4 (Siguiente):** Levantar servicio SaaS en **Go** (`backend/`) + **Frontend** (`just frontend`) conectado a Lace en `preprod`.
+- [ ] **Domingo 13 (antes de 15:00 AR / 18:00 UTC):** Validar `just build`, `just test` y `just frontend` de punta a punta, pulir PDF de pitch y enviar commit final.
