@@ -58,6 +58,9 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: false,
+      fs: {
+        allow: [resolve(__dirname, "..")],
+      },
     },
     build: {
       target: "es2022",

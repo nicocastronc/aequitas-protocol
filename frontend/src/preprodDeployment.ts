@@ -1,14 +1,9 @@
 import type { SettingsDeployment } from "aequitas-off-chain";
+import deployedSettings from "../../off-chain/settings.json";
 
-// Live deployment launched on Cardano Preprod (matches ../off-chain/settings.json).
-export const PREPROD_SETTINGS_DEPLOYMENT: SettingsDeployment = {
-  seedUtxo: {
-    txHash: "dd750eb071ad30ed274bd5324e4b23903025216f455297a8966053d13b476b06",
-    outputIndex: 0,
-  },
-  authKeyHash: "434cab9ca3bc596beecceac64215a9ae9c4ff978834cdb13ba18ca19",
-  applyDelay: 0,
-};
+// Single source of truth: imports the live Preprod Settings deployment directly
+// from ../off-chain/settings.json so CLI and Frontend never drift.
+export const PREPROD_SETTINGS_DEPLOYMENT: SettingsDeployment = deployedSettings;
 
 export const PREPROD_IDENTIFIERS = {
   settingsPolicyId: "5e34d80c45e2744833f32136c5588cf5f77b04e292eb61f1544d5a04",
@@ -35,7 +30,7 @@ export const VERIFIED_PREPROD_TXS = [
     detail: "Locked 10 tADA with Lace arbitrator & SLA windows",
   },
   {
-    step: "3. SubmitProof (ALCOA+ SHA-256)",
+    step: "3. SubmitProof (SHA-256 Commitment)",
     role: "Supplier",
     txHash: "b6ab0ce8f3d7fa9e5301285a3741708d54a1c84452dbde157f6675222cd18e99",
     detail: "Plutus V3 spend + Settings ref input + 32-byte digest c69a30b5…",
