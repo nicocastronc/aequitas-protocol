@@ -164,6 +164,14 @@ function formatAda(lovelace: bigint): string {
   return `${whole.toLocaleString(undefined, { maximumFractionDigits: 2 })} tADA`;
 }
 
+function formatUsdFromLovelace(lovelace: bigint, adaUsd: number): string {
+  const usd = (Number(lovelace) / 1_000_000) * adaUsd;
+  return `≈ $${usd.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} USD`;
+}
+
 function formatCountdown(
   targetMs: number,
   nowMs: number,
@@ -259,8 +267,10 @@ export function App() {
   const [selectedWalletId, setSelectedWalletId] = useState<string>("lace");
   const [wallet, setWallet] = useState<BrowserWallet | null>(null);
   const [walletAddr, setWalletAddr] = useState<string>("");
+  const [walletLovelace, setWalletLovelace] = useState<bigint>(0n);
   const [walletAda, setWalletAda] = useState<string>("");
   const [walletKeyHash, setWalletKeyHash] = useState<string>("");
+  const [adaUsd, setAdaUsd] = useState<number>(0.75);
 
   // Chain & SaaS state
   const [settingsPaused, setSettingsPaused] = useState<boolean | null>(null);
@@ -323,6 +333,25 @@ export function App() {
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch(
+          "https://api.coingecko.com/api/v3/simple/price?ids=cardano&vs_currencies=usd",
+          { signal: AbortSignal.timeout(4000) },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { cardano?: { usd?: number } };
+          if (typeof data.cardano?.usd === "number" && data.cardano.usd > 0) {
+            setAdaUsd(data.cardano.usd);
+          }
+        }
+      } catch {
+        // Keep $0.75 fallback reference rate if offline or rate-limited
+      }
+    })();
   }, []);
 
   useEffect(() => {
@@ -449,10 +478,12 @@ export function App() {
       const addr = await bw.getChangeAddress();
       const lovelace = await bw.getLovelace();
       const cred = credentialFromAddress(addr);
+      const lv = BigInt(lovelace);
       setWallet(bw);
       setWalletAddr(addr);
       setWalletKeyHash(cred.hash);
-      setWalletAda(formatAda(BigInt(lovelace)));
+      setWalletLovelace(lv);
+      setWalletAda(formatAda(lv));
       if (!supplierAddrInput) setSupplierAddrInput(addr);
       if (!arbitratorAddrInput) setArbitratorAddrInput(addr);
       setBanner({
@@ -947,7 +978,11 @@ export function App() {
             {wallet ? (
               <span className="nav-chip" title={walletAddr}>
                 <span className="dot ok" />
-                {walletAda} · {shortHex(walletAddr, 9, 5)}
+                {walletAda}{" "}
+                <span style={{ color: "#94a3b8", fontSize: 11 }}>
+                  ({formatUsdFromLovelace(walletLovelace, adaUsd)})
+                </span>{" "}
+                · {shortHex(walletAddr, 8, 5)}
               </span>
             ) : (
               <>
@@ -997,6 +1032,9 @@ export function App() {
                 <div className="kpi-value">
                   {formatAda(totalLockedLovelace)}
                 </div>
+                <span className="usd-sub">
+                  {formatUsdFromLovelace(totalLockedLovelace, adaUsd)}
+                </span>
               </div>
               <div className="hero-kpi">
                 <div className="kpi-label">{t.kpiAlerts}</div>
@@ -1298,6 +1336,12 @@ export function App() {
                             >
                               {formatAda(tr.datum.amountLovelace)}
                             </strong>
+                            <span className="usd-sub">
+                              {formatUsdFromLovelace(
+                                tr.datum.amountLovelace,
+                                adaUsd,
+                              )}
+                            </span>
                             {matchedOrder && (
                               <span className="badge">
                                 {matchedOrder.orderRef} ·{" "}
@@ -1538,6 +1582,21 @@ export function App() {
                     value={amountAda}
                     onChange={(e) => setAmountAda(e.target.value)}
                   />
+                  <div className="usd-sub" style={{ marginTop: 4 }}>
+                    ≈ $
+                    {(
+                      (Number.isFinite(Number(amountAda))
+                        ? Number(amountAda)
+                        : 0) * adaUsd
+                    ).toLocaleString("en-US", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    USD{" "}
+                    <span style={{ opacity: 0.75 }}>
+                      (1 ADA ≈ ${adaUsd.toFixed(2)})
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1823,7 +1882,15 @@ export function App() {
                         <div className="tranche-top">
                           <strong>
                             {t.disputedPrincipal}{" "}
-                            {formatAda(tr.datum.amountLovelace)}
+                            {formatAda(tr.datum.amountLovelace)}{" "}
+                            <span className="usd-sub">
+                              (
+                              {formatUsdFromLovelace(
+                                tr.datum.amountLovelace,
+                                adaUsd,
+                              )}
+                              )
+                            </span>
                           </strong>
                           <span className="badge err">
                             {t.windowClosesIn}{" "}
@@ -2003,7 +2070,7 @@ export function App() {
       </main>
 
       {/* --- INTERACTIVE 3-SCREEN PRODUCT WALKTHROUGH ("INSIDE THE PLATFORM") --- */}
-      <WorkspacePreview lang={lang} />
+      <WorkspacePreview lang={lang} adaUsdRate={adaUsd} />
 
       {/* --- EDITORIAL LANDING BAND 1: 4-STAGE PROTOCOL MECHANICS --- */}
       <section className="landing-band">

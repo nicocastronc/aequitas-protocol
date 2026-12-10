@@ -1,9 +1,20 @@
 import { useState } from "react";
 import type { Lang } from "./i18n";
 
-export function WorkspacePreview({ lang }: { lang: Lang }) {
+export function WorkspacePreview({
+  lang,
+  adaUsdRate = 0.75,
+}: {
+  lang: Lang;
+  adaUsdRate?: number;
+}) {
   const [slide, setSlide] = useState<0 | 1 | 2>(0);
   const es = lang === "es";
+  const fmtUsd = (ada: number) =>
+    `≈ $${(ada * adaUsdRate).toLocaleString("en-US", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    })} USD`;
 
   const tabs = es
     ? [
@@ -82,6 +93,7 @@ export function WorkspacePreview({ lang }: { lang: Lang }) {
                       {es ? "Capital Reservado" : "Total Reserved Capital"}
                     </span>
                     <strong>35,300 ADA</strong>
+                    <span className="usd-sub">{fmtUsd(35300)}</span>
                   </div>
                   <div className="pv-stat">
                     <span>
@@ -108,7 +120,12 @@ export function WorkspacePreview({ lang }: { lang: Lang }) {
                           : "120 stainless valves · DeliveryNote_104.pdf verified (SHA-256: 8f9c21…e41b) · Inspection passed"}
                       </div>
                     </div>
-                    <div className="pv-row-amt">12,500 ADA</div>
+                    <div className="pv-row-amt">
+                      12,500 ADA
+                      <div className="usd-sub" style={{ textAlign: "right" }}>
+                        {fmtUsd(12500)}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="pv-row">
@@ -127,7 +144,12 @@ export function WorkspacePreview({ lang }: { lang: Lang }) {
                           : "Milestone 2 Backend API · Release_v1.2_Signed.pdf anchored · Client inspecting before auto-unlock"}
                       </div>
                     </div>
-                    <div className="pv-row-amt">4,800 ADA</div>
+                    <div className="pv-row-amt">
+                      4,800 ADA
+                      <div className="usd-sub" style={{ textAlign: "right" }}>
+                        {fmtUsd(4800)}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="pv-row alert">
@@ -146,7 +168,12 @@ export function WorkspacePreview({ lang }: { lang: Lang }) {
                           : "External webhook reported +11.4°C thermal excursion · Single hold triggered (pause_used = true)"}
                       </div>
                     </div>
-                    <div className="pv-row-amt">18,000 ADA</div>
+                    <div className="pv-row-amt">
+                      18,000 ADA
+                      <div className="usd-sub" style={{ textAlign: "right" }}>
+                        {fmtUsd(18000)}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
