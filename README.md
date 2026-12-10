@@ -54,12 +54,12 @@ While Aequitas operates standalone for any B2B invoice or milestone contract, it
 
 ```
 aequitas/
-├── Justfile                    # Top-level orchestration (build, test, clean, frontend)
-├── .env / .env.example         # Shared network & provider seam (preprod / local devnet)
-├── on-chain/                   # Aiken Plutus V3 validators + ContractsLibrary composition
-├── off-chain/                  # MeshJS TypeScript SDK & transaction builders
-├── backend/                    # (Planned) Go SaaS API — B2B accounts, SHA-256 proofs, webhooks
-├── frontend/                   # (Planned) Web dashboard running against preprod (`just frontend`)
+├── Justfile                    # Top-level orchestration (build, test, frontend, clean)
+├── .env / .env.example         # Shared network & provider seam (Koios / Blockfrost / Demeter)
+├── on-chain/                   # Aiken Plutus V3 validators + ContractsLibrary composition (20 tests)
+├── off-chain/                  # MeshJS TypeScript SDK, CLI & preprod Settings deployment (12 tests)
+├── backend/                    # Go SaaS API — ALCOA+ SHA-256 sealing, B2B orders & Pleroma webhooks
+├── frontend/                   # React + Vite CIP-30 Preprod web application (`just frontend`)
 ├── devnet/                     # Yaci DevKit local Cardano chain & E2E integration tests
 ├── blueprint/                  # CIP-57 Plutus blueprint (generated artifact)
 └── spec/                       # Formal Markdown protocol specification
@@ -105,18 +105,24 @@ The protocol's `ContractsLibrary` **Settings** instance and the parameterized **
 
 ---
 
-## 5. Quick Start & Commands
+## 5. Quick Start & Running the Preprod Frontend
 
-Copy `.env.example` to `.env` (configure `CARDANO_NETWORK=preprod` and `DEMETER_API_KEY` for Preprod):
+### Provider Configuration (`.env.example` & `frontend/.env.example`)
+Copy `.env.example` to `.env` (or `frontend/.env.example` to `frontend/.env`) and supply **either** a **Blockfrost Preprod key** (`BLOCKFROST_API_KEY` / `VITE_BLOCKFROST_API_KEY`) **or** a **Koios API token** (`KOIOS_API_KEY` / `VITE_KOIOS_API_KEY`).
+*(If left blank, the frontend defaults to the Koios Preprod public tier and also allows pasting a Blockfrost or Koios key directly in the top-bar **Provider** drawer.)*
 
+### Single-Command Preprod Frontend (`just frontend`)
 ```bash
-just build             # Compile Aiken validators (CIP-57 blueprint) & MeshJS off-chain builders
-just test              # Run Aiken unit tests, MeshJS off-chain tests, and devnet integration tests
-just test-on-chain     # Run Aiken validator test suite only
-just clean             # Clean build artifacts
+just frontend          # Builds blueprint + SDK, starts Go ALCOA+ SaaS API (:8090) & Preprod dApp (http://localhost:5173)
 ```
 
-*(Once the frontend component is added, `just frontend` will launch the web application configured against `preprod`.)*
+### Build & Test Commands
+```bash
+just build             # Compile Aiken validators, MeshJS SDK, Go SaaS backend, and Vite frontend bundle
+just test              # Run Aiken (20 tests), MeshJS (12 tests), Go ALCOA+ tests, frontend typecheck & devnet E2E
+just test-on-chain     # Run Aiken validator unit & security suite only
+just clean             # Clean all build artifacts
+```
 
 ---
 

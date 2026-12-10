@@ -1,0 +1,15 @@
+# Backend component (Go SaaS API) — ALCOA+ SHA-256 sealing, B2B order ledger,
+# and Pleroma IIoT operational incident webhooks.
+# Part of aequitas. Degrades gracefully if Go is not installed on the host.
+
+build:
+    @if command -v go >/dev/null 2>&1; then mkdir -p bin && go build -o bin/aequitas-backend .; else echo "• go not installed — skipping optional Go SaaS backend build."; fi
+
+test:
+    @if command -v go >/dev/null 2>&1; then go test -v ./...; else echo "• go not installed — skipping optional Go SaaS backend tests."; fi
+
+dev:
+    go run .
+
+clean:
+    @rm -rf bin data/saas_ledger.json
