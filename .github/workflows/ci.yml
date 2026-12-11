@@ -33,7 +33,8 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org | sh
           echo "$HOME/.aiken/bin" >> "$GITHUB_PATH"
-          "$HOME/.aiken/bin/aikup" -v v1.1.24
+          "$HOME/.aiken/bin/aikup" install v1.1.24 || "$HOME/.aiken/bin/aikup"
+          "$HOME/.aiken/bin/aiken" --version
 
       - name: Install Yaci DevKit CLI
         run: npm install -g @bloxbean/yaci-devkit
