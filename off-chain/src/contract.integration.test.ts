@@ -147,13 +147,15 @@ async function makeFundedWallet(provider: YaciProvider): Promise<{
           .digest("hex");
 
         // 2. Scenario A: Fund -> Global Settings Pause blocks SubmitProof -> Unpause -> SubmitProof -> Claim (escape hatch)
+        // Note: Each `setGlobalPaused` round waits `PROPOSE_TTL_MS` (180s), so give `deliveryDeadline`
+        // generous headroom (30 minutes) across two Settings updates.
         const nowA = await chainTime(provider);
         const fundedA = await buyerContract.fundTranche({
           buyer: credentialFromAddress(buyer.address),
           supplier: credentialFromAddress(supplier.address),
           arbitrator: credentialFromAddress(arbitrator.address),
           amountLovelace: 25_000_000n,
-          deliveryDeadline: nowA + 300_000,
+          deliveryDeadline: nowA + 1_800_000,
           reviewWindowMs: 4_000,
           maxPauseDurationMs: 60_000,
         });
@@ -203,9 +205,9 @@ async function makeFundedWallet(provider: YaciProvider): Promise<{
           supplier: credentialFromAddress(supplier.address),
           arbitrator: credentialFromAddress(arbitrator.address),
           amountLovelace: 30_000_000n,
-          deliveryDeadline: nowB + 300_000,
-          reviewWindowMs: 120_000,
-          maxPauseDurationMs: 120_000,
+          deliveryDeadline: nowB + 1_800_000,
+          reviewWindowMs: 300_000,
+          maxPauseDurationMs: 300_000,
         });
         const fundTxB = await signAndSubmit(fundedB.built);
         await waitForTx(provider, fundTxB, fundedB.scriptAddress);
@@ -244,7 +246,7 @@ async function makeFundedWallet(provider: YaciProvider): Promise<{
         await waitForTx(provider, resolveTxB);
         expect(resolveTxB).toMatch(/^[0-9a-f]{64}$/);
       },
-      600_000,
+      900_000,
     );
   },
 );
