@@ -1720,8 +1720,12 @@ export function App() {
                       const k = `${tr.utxo.input.txHash}#${tr.utxo.input.outputIndex}`;
                       return (
                         <option key={k} value={k}>
-                          {formatAda(tr.datum.amountLovelace)} ·{" "}
-                          {shortHex(k, 16, 6)}
+                          {formatAda(tr.datum.amountLovelace)} (
+                          {formatUsdFromLovelace(
+                            tr.datum.amountLovelace,
+                            adaUsd,
+                          )}
+                          ) · {shortHex(k, 16, 6)}
                         </option>
                       );
                     })}

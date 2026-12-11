@@ -8,6 +8,7 @@ blueprint/plutus.json
 on-chain/plutus.json
 # Generated code (e.g. blueprint bundled into the off-chain library)
 *.generated.ts
+*.timestamp-*.mjs
 
 # Dependencies
 node_modules/

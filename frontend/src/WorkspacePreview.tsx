@@ -256,7 +256,17 @@ export function WorkspacePreview({
                       gap: 8,
                     }}
                   >
-                    <strong>PO-2026-112 · 18,000 ADA</strong>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "baseline",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <strong>PO-2026-112 · 18,000 ADA</strong>
+                      <span className="usd-sub">{fmtUsd(18000)}</span>
+                    </div>
                     <span className="badge warn">
                       {es
                         ? "Candado Anti-Abuso: pause_used = true"
@@ -307,13 +317,13 @@ export function WorkspacePreview({
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <span className="badge ok">
                       {es
-                        ? "Opción 1: Liberar 18,000 ADA al Proveedor"
-                        : "Option 1: Release 18,000 ADA to Supplier"}
+                        ? `Opción 1: Liberar 18,000 ADA (${fmtUsd(18000)}) al Proveedor`
+                        : `Option 1: Release 18,000 ADA (${fmtUsd(18000)}) to Supplier`}
                     </span>
                     <span className="badge err">
                       {es
-                        ? "Opción 2: Reembolsar 18,000 ADA al Comprador"
-                        : "Option 2: Refund 18,000 ADA to Buyer"}
+                        ? `Opción 2: Reembolsar 18,000 ADA (${fmtUsd(18000)}) al Comprador`
+                        : `Option 2: Refund 18,000 ADA (${fmtUsd(18000)}) to Buyer`}
                     </span>
                   </div>
                 </div>
