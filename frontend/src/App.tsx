@@ -133,6 +133,63 @@ function AequitasLogoMark({ size = 38 }: { size?: number }) {
   );
 }
 
+async function fetchKoiosAddressUtxosResilient(
+  kp: KoiosProvider,
+  address: string,
+  asset: string | undefined,
+  apiKey: string,
+): Promise<UTxO[]> {
+  const url = "https://preprod.koios.rest/api/v1/address_info";
+  const body = JSON.stringify({ _addresses: [address] });
+
+  const attemptFetch = async (useAuth: boolean): Promise<Response> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (useAuth && apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+    return fetch(url, { method: "POST", headers, body });
+  };
+
+  let res: Response;
+  try {
+    res = await attemptFetch(Boolean(apiKey));
+    // If a Mainnet-issued or expired JWT triggers 401/403 on Preprod, retry public tier
+    if ((res.status === 401 || res.status === 403) && apiKey) {
+      res = await attemptFetch(false);
+    }
+    // If Koios burst rate-limiter (429) or gateway (502/503) triggers, back off 1.2s and retry
+    if (res.status === 429 || res.status >= 500) {
+      await new Promise((r) => setTimeout(r, 1200));
+      res = await attemptFetch(false);
+    }
+  } catch {
+    // Network/CORS preflight fallback without custom Authorization header
+    await new Promise((r) => setTimeout(r, 600));
+    res = await attemptFetch(false);
+  }
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(
+      `Koios Preprod HTTP ${res.status}${errText ? `: ${errText.slice(0, 140)}` : ""}`,
+    );
+  }
+
+  const data = (await res.json()) as Array<{ utxo_set?: unknown[] }>;
+  const mapper = kp as unknown as {
+    toUTxO: (raw: unknown, addr: string) => UTxO;
+  };
+  const utxos = (data ?? [])
+    .flatMap((info) => info.utxo_set ?? [])
+    .map((u) => mapper.toUTxO(u, address));
+
+  return asset !== undefined
+    ? utxos.filter((u) => u.output.amount.some((a) => a.unit === asset))
+    : utxos;
+}
+
 function buildProvider(kind: ProviderKind, apiKey: string): AequitasProvider {
   const trimmed = apiKey.trim();
   if (kind === "blockfrost") {
@@ -151,9 +208,15 @@ function buildProvider(kind: ProviderKind, apiKey: string): AequitasProvider {
       `https://${trimmed}.cardano-preprod.blockfrost-m1.dmtr.host/api/v0`,
     );
   }
-  return trimmed
+  const kp = trimmed
     ? new KoiosProvider("preprod", trimmed)
     : new KoiosProvider("preprod");
+
+  // Override MeshJS KoiosProvider.fetchAddressUTxOs which silently catches 429/CORS errors and returns `[]`
+  kp.fetchAddressUTxOs = (address: string, asset?: string) =>
+    fetchKoiosAddressUtxosResilient(kp, address, asset, trimmed);
+
+  return kp;
 }
 
 function hexToExactBytes(hex: string): Uint8Array<ArrayBuffer> {
@@ -575,7 +638,7 @@ export function App() {
     setLoadingChain(true);
     try {
       const provider = buildProvider(providerKind, providerKey);
-      const dummyWallet = (wallet ?? undefined) as unknown as TxWallet;
+      const dummyWallet = undefined as unknown as TxWallet;
 
       const settings = new ProtocolSettings({
         provider,
@@ -598,20 +661,19 @@ export function App() {
       });
       const live = await contract.listTranches();
       setTranches(live);
-      if (live.length > 0 && !selectedTrancheKey) {
-        setSelectedTrancheKey(
-          `${live[0]!.utxo.input.txHash}#${live[0]!.utxo.input.outputIndex}`,
-        );
+      if (live.length > 0) {
+        const firstKey = `${live[0]!.utxo.input.txHash}#${live[0]!.utxo.input.outputIndex}`;
+        setSelectedTrancheKey((prev) => prev || firstKey);
       }
     } catch (err) {
       setBanner({
         kind: "error",
-        text: err instanceof Error ? err.message : String(err),
+        text: formatTxError(err),
       });
     } finally {
       setLoadingChain(false);
     }
-  }, [providerKind, providerKey, wallet, settingsRef, selectedTrancheKey]);
+  }, [providerKind, providerKey, settingsRef]);
 
   useEffect(() => {
     void fetchGoSaaS();
