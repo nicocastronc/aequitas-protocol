@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BlockfrostProvider,
   BrowserWallet,
+  type BuiltTx,
   KoiosProvider,
   type TxWallet,
+  type UTxO,
 } from "@meshsdk/core";
 import {
   AequitasContract,
@@ -152,6 +154,167 @@ function buildProvider(kind: ProviderKind, apiKey: string): AequitasProvider {
   return trimmed
     ? new KoiosProvider("preprod", trimmed)
     : new KoiosProvider("preprod");
+}
+
+function hexToExactBytes(hex: string): Uint8Array<ArrayBuffer> {
+  const clean = hex.trim().replace(/^0x/i, "");
+  const buf = new ArrayBuffer(clean.length / 2);
+  const out = new Uint8Array(buf);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function formatTxError(err: unknown): string {
+  if (!err) return "Unknown error";
+  const parts: string[] = [];
+  const visit = (e: unknown, depth = 0) => {
+    if (!e || depth > 3) return;
+    if (typeof e === "string") {
+      if (!parts.includes(e)) parts.push(e);
+      return;
+    }
+    if (typeof e === "object") {
+      const obj = e as Record<string, unknown>;
+      if (typeof obj.info === "string" && !parts.includes(obj.info)) {
+        parts.push(obj.info);
+      }
+      if (typeof obj.message === "string" && !parts.includes(obj.message)) {
+        parts.push(obj.message);
+      }
+      if (obj.body !== undefined) {
+        const bodyStr =
+          typeof obj.body === "string" ? obj.body : JSON.stringify(obj.body);
+        if (bodyStr && bodyStr !== "{}" && !parts.includes(bodyStr)) {
+          parts.push(bodyStr);
+        }
+      }
+      if (obj.data !== undefined) {
+        const dataStr =
+          typeof obj.data === "string" ? obj.data : JSON.stringify(obj.data);
+        if (dataStr && dataStr !== "{}" && !parts.includes(dataStr)) {
+          parts.push(dataStr);
+        }
+      }
+      if (obj.cause !== undefined) {
+        visit(obj.cause, depth + 1);
+      }
+    }
+  };
+  visit(err);
+  return parts.length > 0 ? parts.join(" — Cause: ") : String(err);
+}
+
+/**
+ * Wraps a CIP-30 BrowserWallet (Lace / Eternl) so UTxO selection and collateral
+ * read fresh on-chain state from the configured provider (preventing stale UTxO
+ * BadInputsUTxO errors when a browser extension cache lags behind Preprod).
+ */
+function createLiveBrowserTxWallet(
+  bw: BrowserWallet,
+  provider: AequitasProvider,
+): TxWallet {
+  const fetchLiveUtxos = async (): Promise<UTxO[]> => {
+    try {
+      const changeAddr = await bw.getChangeAddress();
+      let usedAddrs: string[] = [];
+      try {
+        usedAddrs = await bw.getUsedAddresses();
+      } catch {
+        // ignore if wallet only exposes changeAddress
+      }
+      const uniqueAddrs = Array.from(
+        new Set([changeAddr, ...usedAddrs].filter(Boolean)),
+      );
+      const seen = new Map<string, UTxO>();
+      for (const addr of uniqueAddrs) {
+        const list = await provider.fetchAddressUTxOs(addr);
+        for (const u of list) {
+          seen.set(`${u.input.txHash}#${u.input.outputIndex}`, u);
+        }
+      }
+      if (seen.size > 0) {
+        return Array.from(seen.values());
+      }
+    } catch {
+      // Fallback to wallet's own CIP-30 UTxO cache
+    }
+    return bw.getUtxos();
+  };
+
+  return {
+    getChangeAddress: () => bw.getChangeAddress(),
+    getUsedAddresses: () => bw.getUsedAddresses(),
+    getUnusedAddresses: () => bw.getUnusedAddresses(),
+    getRewardAddresses: () => bw.getRewardAddresses(),
+    getNetworkId: () => bw.getNetworkId(),
+    getUtxos: fetchLiveUtxos,
+    getCollateral: async () => {
+      const live = await fetchLiveUtxos();
+      const liveKeys = new Set(
+        live.map((u) => `${u.input.txHash}#${u.input.outputIndex}`),
+      );
+      try {
+        const walletCol = await bw.getCollateral();
+        const validCol = (walletCol ?? []).filter((u) =>
+          liveKeys.has(`${u.input.txHash}#${u.input.outputIndex}`),
+        );
+        if (validCol.length > 0) return validCol;
+      } catch {
+        // Auto-select pure-ADA UTxO >= 5 ADA when wallet collateral isn't manually set
+      }
+      return live.filter(
+        (u) =>
+          u.output.amount.length === 1 &&
+          u.output.amount[0]?.unit === "lovelace" &&
+          BigInt(u.output.amount[0].quantity) >= 5_000_000n,
+      );
+    },
+    signTx: (unsignedTx: string, partialSign?: boolean) =>
+      bw.signTx(unsignedTx, partialSign),
+    submitTx: (tx: string) => bw.submitTx(tx),
+  } as unknown as TxWallet;
+}
+
+async function submitCborViaProviderFetch(
+  signedHex: string,
+  kind: ProviderKind,
+  key: string,
+): Promise<string> {
+  const trimmed = key.trim();
+  const cborBlob = new Blob([hexToExactBytes(signedHex)], {
+    type: "application/cbor",
+  });
+
+  let url = "https://preprod.koios.rest/api/v1/submittx";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/cbor",
+  };
+
+  if (kind === "blockfrost") {
+    url = trimmed.startsWith("http")
+      ? `${trimmed.replace(/\/$/, "")}/tx/submit`
+      : "https://cardano-preprod.blockfrost.io/api/v0/tx/submit";
+    if (!trimmed.startsWith("http") && trimmed) {
+      headers.project_id = trimmed;
+    }
+  } else if (kind === "demeter") {
+    url = `https://${trimmed}.cardano-preprod.blockfrost-m1.dmtr.host/api/v0/tx/submit`;
+  } else if (trimmed) {
+    headers.Authorization = `Bearer ${trimmed}`;
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: cborBlob,
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`Provider submit HTTP ${res.status}: ${text}`);
+  }
+  return text.replace(/^"|"$/g, "").trim();
 }
 
 function shortHex(val: string, head = 10, tail = 8): string {
@@ -512,12 +675,44 @@ export function App() {
       );
     }
     const provider = buildProvider(providerKind, providerKey);
+    const liveWallet = createLiveBrowserTxWallet(wallet, provider);
     return new AequitasContract({
       provider,
       network: "preprod",
-      wallet: wallet as unknown as TxWallet,
+      wallet: liveWallet,
       settings: settingsRef,
     });
+  };
+
+  const signAndSubmitBuiltTx = async (built: BuiltTx): Promise<string> => {
+    if (!wallet) {
+      throw new Error("Wallet disconnected");
+    }
+    await built.sign();
+    const signedHex = built.signedTx;
+    if (!signedHex) {
+      throw new Error(
+        lang === "es"
+          ? "La wallet no devolvió todas las firmas requeridas para la transacción."
+          : "Wallet did not return all required signatures for this transaction.",
+      );
+    }
+
+    // 1. Primary CIP-30 submission via the user's connected wallet node (Lace / Eternl).
+    // 2. Automatic fallback to direct native binary CBOR fetch against Koios / Blockfrost.
+    try {
+      await wallet.submitTx(signedHex);
+      return built.txHash;
+    } catch (walletSubmitErr) {
+      try {
+        await submitCborViaProviderFetch(signedHex, providerKind, providerKey);
+        return built.txHash;
+      } catch (providerSubmitErr) {
+        throw new Error(
+          `Wallet submit: ${formatTxError(walletSubmitErr)} | Provider submit: ${formatTxError(providerSubmitErr)}`,
+        );
+      }
+    }
   };
 
   const handleFundTranche = async () => {
@@ -563,8 +758,7 @@ export function App() {
         ...timing,
       });
 
-      await built.sign();
-      await built.submit();
+      const txHash = await signAndSubmitBuiltTx(built);
 
       const newOrder: CommercialOrder = {
         orderRef,
@@ -572,7 +766,7 @@ export function App() {
         supplierCompany,
         serviceSla,
         amountLovelace: lovelace.toString(),
-        fundTxHash: built.txHash,
+        fundTxHash: txHash,
         incidentFlagged: false,
         createdAtIso: new Date().toISOString(),
       };
@@ -594,12 +788,12 @@ export function App() {
           lang === "es"
             ? `Tramo ${orderRef} (${amountAda} tADA) enviado a Preprod. Esperá ~20–30s a que confirme el bloque y tocá Actualizar Red.`
             : `Tranche ${orderRef} (${amountAda} tADA) submitted to Preprod. Allow ~20–30s for block confirmation, then click Refresh.`,
-        txHash: built.txHash,
+        txHash,
       });
     } catch (err) {
       setBanner({
         kind: "error",
-        text: err instanceof Error ? err.message : String(err),
+        text: formatTxError(err),
       });
     } finally {
       setBusyAction("");
@@ -693,8 +887,7 @@ export function App() {
         tranche.utxo,
         sealed.proofHash,
       );
-      await built.sign();
-      await built.submit();
+      const txHash = await signAndSubmitBuiltTx(built);
 
       setBanner({
         kind: "success",
@@ -702,12 +895,12 @@ export function App() {
           lang === "es"
             ? `Hash SHA-256 (${shortHex(sealed.proofHash, 10, 8)}) anclado en Preprod. El cobro se habilita a las ${new Date(nextDatum.claimableAfter).toLocaleTimeString()} salvo Freno Justo.`
             : `SHA-256 digest (${shortHex(sealed.proofHash, 10, 8)}) anchored on Preprod. Settlement unlocks at ${new Date(nextDatum.claimableAfter).toLocaleTimeString()} unless placed on bounded hold.`,
-        txHash: built.txHash,
+        txHash,
       });
     } catch (err) {
       setBanner({
         kind: "error",
-        text: err instanceof Error ? err.message : String(err),
+        text: formatTxError(err),
       });
     } finally {
       setBusyAction("");
@@ -723,20 +916,19 @@ export function App() {
       );
       const contract = requireConnectedContract();
       const { built, nextDatum } = await contract.pauseTranche(tranche.utxo);
-      await built.sign();
-      await built.submit();
+      const txHash = await signAndSubmitBuiltTx(built);
       setBanner({
         kind: "success",
         text:
           lang === "es"
             ? `Freno Justo activado hasta las ${new Date(nextDatum.pauseUntil!).toLocaleTimeString()}. pause_used quedó en True (imposible volver a pausar).`
             : `Bounded hold activated until ${new Date(nextDatum.pauseUntil!).toLocaleTimeString()}. Single-use flag pause_used is now permanently locked on-chain.`,
-        txHash: built.txHash,
+        txHash,
       });
     } catch (err) {
       setBanner({
         kind: "error",
-        text: err instanceof Error ? err.message : String(err),
+        text: formatTxError(err),
       });
     } finally {
       setBusyAction("");
@@ -754,20 +946,19 @@ export function App() {
       const built = await contract.claimTranche(tranche.utxo, {
         recipientAddress: walletAddr,
       });
-      await built.sign();
-      await built.submit();
+      const txHash = await signAndSubmitBuiltTx(built);
       setBanner({
         kind: "success",
         text:
           lang === "es"
             ? `Pago liquidado (${formatAda(tranche.datum.amountLovelace)}) cobrado por el Proveedor.`
             : `Settlement principal (${formatAda(tranche.datum.amountLovelace)}) claimed by Supplier.`,
-        txHash: built.txHash,
+        txHash,
       });
     } catch (err) {
       setBanner({
         kind: "error",
-        text: err instanceof Error ? err.message : String(err),
+        text: formatTxError(err),
       });
     } finally {
       setBusyAction("");
@@ -785,20 +976,19 @@ export function App() {
       const built = await contract.reclaimExpired(tranche.utxo, {
         recipientAddress: walletAddr,
       });
-      await built.sign();
-      await built.submit();
+      const txHash = await signAndSubmitBuiltTx(built);
       setBanner({
         kind: "success",
         text:
           lang === "es"
             ? `Capital vencido sin entrega (${formatAda(tranche.datum.amountLovelace)}) recuperado por el Comprador.`
             : `Unproven expired principal (${formatAda(tranche.datum.amountLovelace)}) returned to Buyer.`,
-        txHash: built.txHash,
+        txHash,
       });
     } catch (err) {
       setBanner({
         kind: "error",
-        text: err instanceof Error ? err.message : String(err),
+        text: formatTxError(err),
       });
     } finally {
       setBusyAction("");
@@ -820,20 +1010,19 @@ export function App() {
         tranche.utxo,
         releaseToSupplier,
       );
-      await built.sign();
-      await built.submit();
+      const txHash = await signAndSubmitBuiltTx(built);
       setBanner({
         kind: "success",
         text:
           lang === "es"
             ? `Disputa resuelta on-chain a favor del ${releaseToSupplier ? "Proveedor" : "Comprador"}.`
             : `Arbitration ruling settled on-chain in favor of ${releaseToSupplier ? "Supplier" : "Buyer"}.`,
-        txHash: built.txHash,
+        txHash,
       });
     } catch (err) {
       setBanner({
         kind: "error",
-        text: err instanceof Error ? err.message : String(err),
+        text: formatTxError(err),
       });
     } finally {
       setBusyAction("");
