@@ -25,8 +25,11 @@ use protocol_settings
 // =============================================================================
 //
 // Parameterized by a ContractsLibrary `Settings` NFT (`settings_policy`,
-// `settings_token_name`). Every transition reads the Settings UTxO as a
-// reference input and refuses execution while `pause_protocol` is `True`.
+// `settings_token_name`). State-advancing transitions (`SubmitProof`, `Pause`)
+// read the Settings UTxO as a reference input and refuse execution while
+// `pause_protocol` is `True`. Terminal exit paths (`ReclaimExpired`,
+// `ResolveDispute`, `Claim`) remain always enabled as a non-custodial escape
+// hatch so no admin key can ever freeze user funds indefinitely.
 //
 // Actor permissions (`buyer`, `supplier`, `arbitrator`) delegate to
 // `contracts_library/authorization.is_authorized`, supporting both regular
@@ -42,30 +45,36 @@ validator aequitas(
     own_ref: OutputReference,
     tx: Transaction,
   ) {
-    // 1. Read global ContractsLibrary Settings reference input (circuit breaker).
-    let settings =
-      protocol_settings.read(tx, settings_policy, settings_token_name)
-    expect !settings.pause_protocol
-
-    // 2. Require an inline datum and locate the UTxO being spent.
+    // 1. Require an inline datum and locate the UTxO being spent.
     expect Some(datum) = opt_datum
     expect Some(spent_input) =
       list.find(tx.inputs, fn(input) { input.output_reference == own_ref })
     let own_input = spent_input.output
     expect InlineDatum(_) = own_input.datum
 
-    // 3. Anti double-satisfaction: at most one Aequitas script input per tx.
+    // 2. Anti double-satisfaction: at most one Aequitas script input per tx.
     expect single_script_input(tx.inputs, own_input.address)
 
-    // 4. Dispatch deterministic state-machine action.
+    // 3. Dispatch deterministic state-machine action.
+    //    Global Settings circuit breaker guards state-advancing transitions only;
+    //    exit paths stay permissionlessly available even if Settings is paused.
     when redeemer is {
-      SubmitProof { proof_hash } ->
+      SubmitProof { proof_hash } -> {
+        let settings =
+          protocol_settings.read(tx, settings_policy, settings_token_name)
+        expect !settings.pause_protocol
         validate_submit_proof(datum, proof_hash, own_input, tx)
-      ReclaimExpired -> validate_reclaim_expired(datum, tx)
-      Pause -> validate_pause(datum, own_input, tx)
+      }
+      Pause -> {
+        let settings =
+          protocol_settings.read(tx, settings_policy, settings_token_name)
+        expect !settings.pause_protocol
+        validate_pause(datum, own_input, tx)
+      }
+      ReclaimExpired -> validate_reclaim_expired(datum, own_input, tx)
       ResolveDispute { release_to_supplier } ->
-        validate_resolve_dispute(datum, release_to_supplier, tx)
-      Claim -> validate_claim(datum, tx)
+        validate_resolve_dispute(datum, release_to_supplier, own_input, tx)
+      Claim -> validate_claim(datum, own_input, tx)
     }
   }
 
@@ -75,7 +84,7 @@ validator aequitas(
 }
 
 // =============================================================================
-// UNIT & SECURITY TESTS (20 SCENARIOS)
+// UNIT & SECURITY TESTS (25 SCENARIOS)
 // =============================================================================
 
 fn run_aequitas(
@@ -473,23 +482,26 @@ test fail_arbitrator_after_pause_expired() fail {
   run_aequitas(datum, ResolveDispute { release_to_supplier: False }, tx)
 }
 
-// 18. ContractsLibrary Settings Integration: Global pause_protocol blocks execution.
-test fail_when_protocol_settings_paused() fail {
-  let claimable = 760_000
-  let datum = proof_submitted_datum(claimable)
+// 18. ContractsLibrary Settings Integration: Global pause_protocol blocks SubmitProof.
+test fail_submit_proof_when_protocol_settings_paused() fail {
+  let datum = base_funded_datum()
   let out_ref = mock_output_reference(0)
+  let tx_lower = 500_000
+  let tx_upper = 560_000
+  let expected_next =
+    proof_submitted_datum(tx_upper + default_review_window)
 
   let tx =
     Transaction {
       ..placeholder,
       inputs: [mock_tranche_input(out_ref, datum, default_principal)],
-      outputs: [mock_payout_output(datum.supplier, default_principal)],
-      validity_range: interval.between(claimable, claimable + 60_000),
+      outputs: [mock_continuing_output(expected_next, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
       extra_signatories: [supplier_vkh],
     }
       |> with_settings(True)
 
-  run_aequitas(datum, Claim, tx)
+  run_aequitas(datum, SubmitProof { proof_hash: sample_proof_hash }, tx)
 }
 
 // 19. Security Exploit Defense: Reject spending two Aequitas script UTxOs in one tx
@@ -544,4 +556,116 @@ test success_smart_wallet_script_authorization() {
       |> with_settings(False)
 
   run_aequitas(datum, Pause, tx)
+}
+
+// 21. ContractsLibrary Settings Integration: Global pause_protocol blocks Pause.
+test fail_pause_when_protocol_settings_paused() fail {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  let tx_upper = 650_000
+  let expected_paused = paused_datum(claimable, tx_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(True)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 22. Non-Custodial Escape Hatch: Supplier can still Claim even when Settings is paused!
+test success_claim_escape_hatch_when_settings_paused() {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(claimable, claimable + 60_000),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(True)
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 23. Non-Custodial Escape Hatch: Buyer can still ReclaimExpired when Settings is paused!
+test success_reclaim_escape_hatch_when_settings_paused() {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(
+        default_deadline + 1,
+        default_deadline + 60_000,
+      ),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(True)
+
+  run_aequitas(datum, ReclaimExpired, tx)
+}
+
+// 24. Security Exploit Defense: Arbitrator cannot skim excess ADA locked in the UTxO
+//     above datum.amount_lovelace.
+test fail_arbitrator_skims_excess_utxo_lovelace() fail {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+  // UTxO actually holds 60 ADA while datum.amount_lovelace is 50 ADA
+  let actual_utxo_lovelace = default_principal + 10_000_000
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, actual_utxo_lovelace)],
+      // Arbitrator only pays Buyer 50 ADA and tries to pocket 10 ADA
+      outputs: [
+        mock_payout_output(datum.buyer, default_principal),
+        mock_payout_output(VerificationKey(arbitrator_vkh), 10_000_000),
+      ],
+      validity_range: interval.between(1_000_000, pause_expiry - 1),
+      extra_signatories: [arbitrator_vkh],
+    }
+
+  run_aequitas(datum, ResolveDispute { release_to_supplier: False }, tx)
+}
+
+// 25. Security Exploit Defense: Short pause expiry cannot unlock Claim earlier
+//     than the original review window (`claimable_after`).
+test fail_claim_before_claimable_after_when_short_pause_expires() fail {
+  let claimable = 1_000_000
+  // Short pause expires at 850_000, earlier than claimable_after (1_000_000)
+  let short_pause_expiry = 850_000
+  let datum = paused_datum(claimable, short_pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(
+        short_pause_expiry,
+        short_pause_expiry + 30_000,
+      ),
+      extra_signatories: [supplier_vkh],
+    }
+
+  run_aequitas(datum, Claim, tx)
 }

@@ -11,9 +11,9 @@ export const PREPROD_IDENTIFIERS = {
   settingsScriptAddress:
     "addr_test1wp0rfkqvgh38gjpn7vsnd32c3n6lw7cyu2fwkc0323x45pq9a3h2w",
   aequitasScriptHash:
-    "567ce3e9d89a218d272e9700d4bdb35577ddb287a3fcec2d3fd48ba9",
+    "ec5a2aeea82c95ef1ebe630757c0653037932d6999a7e468f2f56278",
   aequitasScriptAddress:
-    "addr_test1wpt8eclfmzdzrrf896tsp49akd2h0hdjs73lempd8l2gh2gw9clpl",
+    "addr_test1wrk952hw4qkftmc7he3sw47qv5cr0yeddxv60erg7t6ky7qkk8tse",
 } as const;
 
 export const VERIFIED_PREPROD_TXS = [
@@ -26,19 +26,19 @@ export const VERIFIED_PREPROD_TXS = [
   {
     step: "2. Fund B2B Payment Tranche",
     role: "Buyer Treasury",
-    txHash: "39377c2df0e9c1079f45a4a3fd1bc448606c779cdd65ea4e7c3aeb34fb9f5cb2",
-    detail: "Locked 10 tADA with Lace arbitrator & SLA windows",
+    txHash: "70d159d8b28c733da81a0ae8772e2072d63a966e207f1fd415d4b4cb715d262f",
+    detail: "Locked 10 tADA at hardened Aequitas Plutus V3 validator",
   },
   {
     step: "3. SubmitProof (SHA-256 Commitment)",
     role: "Supplier",
-    txHash: "b6ab0ce8f3d7fa9e5301285a3741708d54a1c84452dbde157f6675222cd18e99",
-    detail: "Plutus V3 spend + Settings ref input + 32-byte digest c69a30b5…",
+    txHash: "d106ea8b83fb32652d402140e55d490e56afbbd679bb6b3d0988a2545e332fd6",
+    detail: "Plutus V3 spend + Settings ref input + 32-byte digest 0bdf30e9…",
   },
   {
-    step: "4. Claim Settled Principal",
+    step: "4. Claim Settled Principal (Escape-Hatch Exit)",
     role: "Supplier",
-    txHash: "2659f515a97c55c4a692cb9b19e7d0217f29f01270a6f3729cc358f35f16bb59",
-    detail: "Plutus V3 spend + Settings ref input -> 10 tADA released",
+    txHash: "238b240887770a1745551c3e63cc324323f07d98c980cf3c590720a2f0014543",
+    detail: "Plutus V3 spend (non-custodial exit) -> 10 tADA released",
   },
 ] as const;

@@ -11,7 +11,7 @@ import (
 	"github.com/nicocastronc/aequitas-protocol/backend/internal/alcoa"
 )
 
-func TestALCOASealDeterministicAndTamperProof(t *testing.T) {
+func TestCanonicalEvidenceSealDeterministicAndTamperProof(t *testing.T) {
 	fixedTime := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
 	req := alcoa.SealRequest{
 		OrderRef:        "PO-900",
@@ -67,7 +67,7 @@ func TestSaaSHTTPWorkflowAndPleromaWebhook(t *testing.T) {
 		t.Fatalf("expected 201 creating order, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 3. Seal ALCOA+ delivery proof
+	// 3. Seal canonical SHA-256 delivery proof
 	sealBody := `{"orderRef":"PO-777","operatorId":"OP-42","payloadSummary":"Signed delivery remito #777"}`
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/attestations/seal", bytes.NewBufferString(sealBody)))

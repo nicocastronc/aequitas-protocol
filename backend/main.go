@@ -17,8 +17,8 @@ import (
 const (
 	PreprodSettingsPolicyID      = "5e34d80c45e2744833f32136c5588cf5f77b04e292eb61f1544d5a04"
 	PreprodSettingsAddress       = "addr_test1wp0rfkqvgh38gjpn7vsnd32c3n6lw7cyu2fwkc0323x45pq9a3h2w"
-	PreprodAequitasValidatorHash = "567ce3e9d89a218d272e9700d4bdb35577ddb287a3fcec2d3fd48ba9"
-	PreprodAequitasScriptAddress = "addr_test1wpt8eclfmzdzrrf896tsp49akd2h0hdjs73lempd8l2gh2gw9clpl"
+	PreprodAequitasValidatorHash = "ec5a2aeea82c95ef1ebe630757c0653037932d6999a7e468f2f56278"
+	PreprodAequitasScriptAddress = "addr_test1wrk952hw4qkftmc7he3sw47qv5cr0yeddxv60erg7t6ky7qkk8tse"
 )
 
 // CommercialOrder pairs off-chain B2B invoice/SLA metadata with an on-chain Aequitas tranche.
@@ -67,23 +67,23 @@ func NewStore(filePath string) *Store {
 	if len(s.Orders) == 0 {
 		seedProof, err := alcoa.Seal(alcoa.SealRequest{
 			OrderRef:        "PO-2026-001",
-			OperatorID:      "PLEROMA-EDGE-CRYO-01",
-			EquipmentSource: "TreeTech Pleroma IIoT Gateway (Modbus/OPC-UA)",
-			PayloadSummary:  "Treetech-ALCOA-Batch-001-Verified — Cold-chain pharmaceutical shipment maintained +2.4C to +5.1C across 48h transit.",
-			MetricsJSON:     `{"minTempC":2.4,"maxTempC":5.1,"alerts":0,"alcoaIntegrity":"PASS"}`,
-			RecordedAtISO:   "2026-12-10T16:22:00Z",
-		}, time.Date(2026, 12, 10, 16, 22, 0, 0, time.UTC))
+			OperatorID:      "QA-SIGNATORY-01",
+			EquipmentSource: "Signed Commercial Delivery Receipt PDF",
+			PayloadSummary:  "PO-2026-001 Signed Delivery Receipt PDF — 120 stainless valves received and inspected on schedule.",
+			MetricsJSON:     `{"unitsReceived":120,"defects":0,"qaStatus":"PASS"}`,
+			RecordedAtISO:   "2026-12-11T22:00:00Z",
+		}, time.Date(2026, 12, 11, 22, 0, 0, 0, time.UTC))
 		if err == nil {
 			s.Attestations[seedProof.ProofHash] = seedProof
 			s.Orders["PO-2026-001"] = CommercialOrder{
 				OrderRef:        "PO-2026-001",
-				BuyerCompany:    "BioLogix Pharma S.A.",
-				SupplierCompany: "Andes CryoTransport SRL",
-				ServiceSLA:      "2°C–8°C continuous cold-chain + signed ALCOA+ batch digest",
+				BuyerCompany:    "Austral Manufacturing S.A.",
+				SupplierCompany: "Precision Valves SRL",
+				ServiceSLA:      "120 stainless valves · 48h inspection window · 7d bounded Fair-Hold",
 				AmountLovelace:  "10000000",
-				FundTxHash:      "39377c2df0e9c1079f45a4a3fd1bc448606c779cdd65ea4e7c3aeb34fb9f5cb2",
-				ProofHash:       "c69a30b52448ec904a01059e106ba1145f5baf0565e0cc22f8121ece6a237a73",
-				CreatedAtISO:    "2026-12-10T16:18:00Z",
+				FundTxHash:      "70d159d8b28c733da81a0ae8772e2072d63a966e207f1fd415d4b4cb715d262f",
+				ProofHash:       seedProof.ProofHash,
+				CreatedAtISO:    "2026-12-11T22:00:00Z",
 			}
 		}
 	}

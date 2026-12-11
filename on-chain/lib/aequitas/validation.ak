@@ -121,6 +121,18 @@ pub fn lovelace_paid_to(outputs: List<Output>, recipient: Credential) -> Int {
   )
 }
 
+/// Minimum payout required on terminal exits: at least `max(datum.amount_lovelace,
+/// actual lovelace locked in own_input)` so neither an arbitrator nor any signer
+/// can skim excess ADA deposited in the tranche UTxO.
+pub fn required_payout_lovelace(datum: AequitasDatum, own_input: Output) -> Int {
+  let input_lovelace = assets.lovelace_of(own_input.value)
+  if input_lovelace > datum.amount_lovelace {
+    input_lovelace
+  } else {
+    datum.amount_lovelace
+  }
+}
+
 /// Validate `SubmitProof { proof_hash }`.
 pub fn validate_submit_proof(
   datum: AequitasDatum,
@@ -159,7 +171,11 @@ pub fn validate_submit_proof(
 }
 
 /// Validate `ReclaimExpired`.
-pub fn validate_reclaim_expired(datum: AequitasDatum, tx: Transaction) -> Bool {
+pub fn validate_reclaim_expired(
+  datum: AequitasDatum,
+  own_input: Output,
+  tx: Transaction,
+) -> Bool {
   let Transaction {
     outputs,
     validity_range,
@@ -168,13 +184,14 @@ pub fn validate_reclaim_expired(datum: AequitasDatum, tx: Transaction) -> Bool {
     ..
   } = tx
   let tx_lower = inclusive_lower_ms(validity_range)
+  let required_payout = required_payout_lovelace(datum, own_input)
 
   and {
     datum_well_formed(datum),
     authorization.is_authorized(datum.buyer, extra_signatories, withdrawals),
     datum.proof_hash == None,
     tx_lower > datum.delivery_deadline,
-    lovelace_paid_to(outputs, datum.buyer) >= datum.amount_lovelace,
+    lovelace_paid_to(outputs, datum.buyer) >= required_payout,
   }
 }
 
@@ -215,6 +232,7 @@ pub fn validate_pause(
 pub fn validate_resolve_dispute(
   datum: AequitasDatum,
   release_to_supplier: Bool,
+  own_input: Output,
   tx: Transaction,
 ) -> Bool {
   let Transaction {
@@ -233,6 +251,7 @@ pub fn validate_resolve_dispute(
     } else {
       datum.buyer
     }
+  let required_payout = required_payout_lovelace(datum, own_input)
 
   and {
     datum_well_formed(datum),
@@ -244,12 +263,16 @@ pub fn validate_resolve_dispute(
     datum.proof_hash != None,
     datum.pause_used,
     tx_upper < pause_expiry,
-    lovelace_paid_to(outputs, recipient) >= datum.amount_lovelace,
+    lovelace_paid_to(outputs, recipient) >= required_payout,
   }
 }
 
 /// Validate `Claim`.
-pub fn validate_claim(datum: AequitasDatum, tx: Transaction) -> Bool {
+pub fn validate_claim(
+  datum: AequitasDatum,
+  own_input: Output,
+  tx: Transaction,
+) -> Bool {
   let Transaction {
     outputs,
     validity_range,
@@ -262,14 +285,23 @@ pub fn validate_claim(datum: AequitasDatum, tx: Transaction) -> Bool {
   let window_unlocked =
     when datum.pause_until is {
       None -> !datum.pause_used && tx_lower >= datum.claimable_after
-      Some(pause_expiry) -> datum.pause_used && tx_lower >= pause_expiry
+      Some(pause_expiry) -> {
+        let effective_unlock =
+          if pause_expiry > datum.claimable_after {
+            pause_expiry
+          } else {
+            datum.claimable_after
+          }
+        datum.pause_used && tx_lower >= effective_unlock
+      }
     }
+  let required_payout = required_payout_lovelace(datum, own_input)
 
   and {
     datum_well_formed(datum),
     authorization.is_authorized(datum.supplier, extra_signatories, withdrawals),
     datum.proof_hash != None,
     window_unlocked,
-    lovelace_paid_to(outputs, datum.supplier) >= datum.amount_lovelace,
+    lovelace_paid_to(outputs, datum.supplier) >= required_payout,
   }
 }

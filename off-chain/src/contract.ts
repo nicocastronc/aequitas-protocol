@@ -182,7 +182,8 @@ export function getTrancheStatus(
       : "AWAITING_PROOF";
   }
   if (datum.pauseUntil !== null) {
-    return nowMs >= datum.pauseUntil
+    const effectiveUnlock = Math.max(datum.pauseUntil, datum.claimableAfter);
+    return nowMs >= effectiveUnlock
       ? "PAUSE_EXPIRED_CLAIMABLE"
       : "PAUSED_DISPUTE";
   }
@@ -601,9 +602,20 @@ export class AequitasContract {
     return { built, nextDatum };
   };
 
+  private payoutLovelaceFor(trancheUtxo: UTxO, datum: AequitasDatum): bigint {
+    const inputLovelace = BigInt(
+      trancheUtxo.output.amount.find((a) => a.unit === "lovelace")?.quantity ??
+        datum.amountLovelace.toString(),
+    );
+    return inputLovelace > datum.amountLovelace
+      ? inputLovelace
+      : datum.amountLovelace;
+  }
+
   /**
    * 4. `ResolveDispute`: Neutral arbitrator settles an active dispute strictly
-   *    before `pauseUntil` expires, routing `amountLovelace` to Supplier or Buyer.
+   *    before `pauseUntil` expires, routing the full UTxO principal to Supplier or Buyer.
+   *    Escape-hatch exit: does not depend on global Settings pause state.
    */
   resolveDispute = async (
     trancheUtxo: UTxO,
@@ -615,7 +627,6 @@ export class AequitasContract {
       authorizer?: ScriptAuthorizer;
     },
   ): Promise<BuiltTx> => {
-    const settingsUtxo = await this.requireSettingsUtxo();
     const datum = decodeAequitasDatum(trancheUtxo.output.plutusData!);
     if (datum.pauseUntil === null) {
       throw new Error("Tranche is not currently in a paused dispute state.");
@@ -635,6 +646,7 @@ export class AequitasContract {
       options?.recipientAddress ??
       credentialToAddress(recipientCred, this.networkId);
     const { scriptCbor } = this.getScript();
+    const payoutLovelace = this.payoutLovelaceFor(trancheUtxo, datum);
 
     return this.builder.build(
       [
@@ -648,10 +660,9 @@ export class AequitasContract {
         }),
         output({
           address: payoutAddress,
-          value: { lovelace: datum.amountLovelace },
+          value: { lovelace: payoutLovelace },
           label: "aequitasDisputePayout",
         }),
-        referenceInput({ utxo: settingsUtxo, label: "settings" }),
         authorizationParts(datum.arbitrator, options?.authorizer),
         validity({ from: fromMs, until: untilMs }),
       ],
@@ -660,8 +671,9 @@ export class AequitasContract {
   };
 
   /**
-   * 5. `Claim`: Supplier claims `amountLovelace` once `claimableAfter` is reached
-   *    (unpaused) OR `pauseUntil` has expired without arbitrator reversal.
+   * 5. `Claim`: Supplier claims the full UTxO principal once `claimableAfter` is reached
+   *    (unpaused) OR `max(pauseUntil, claimableAfter)` has expired without arbitrator reversal.
+   *    Escape-hatch exit: always permitted even if global Settings is paused.
    */
   claimTranche = async (
     trancheUtxo: UTxO,
@@ -671,7 +683,6 @@ export class AequitasContract {
       authorizer?: ScriptAuthorizer;
     },
   ): Promise<BuiltTx> => {
-    const settingsUtxo = await this.requireSettingsUtxo();
     const datum = decodeAequitasDatum(trancheUtxo.output.plutusData!);
     if (datum.proofHash === null) {
       throw new Error("Cannot claim a tranche without a submitted delivery proof.");
@@ -679,13 +690,16 @@ export class AequitasContract {
 
     const now = options?.now ?? (await chainTime(this.provider));
     const unlockAt =
-      datum.pauseUntil !== null ? datum.pauseUntil : datum.claimableAfter;
+      datum.pauseUntil !== null
+        ? Math.max(datum.pauseUntil, datum.claimableAfter)
+        : datum.claimableAfter;
     const fromMs = slotStart(this.builder, Math.max(now, unlockAt));
 
     const payoutAddress =
       options?.recipientAddress ??
       credentialToAddress(datum.supplier, this.networkId);
     const { scriptCbor } = this.getScript();
+    const payoutLovelace = this.payoutLovelaceFor(trancheUtxo, datum);
 
     return this.builder.build(
       [
@@ -697,10 +711,9 @@ export class AequitasContract {
         }),
         output({
           address: payoutAddress,
-          value: { lovelace: datum.amountLovelace },
+          value: { lovelace: payoutLovelace },
           label: "aequitasSupplierPayout",
         }),
-        referenceInput({ utxo: settingsUtxo, label: "settings" }),
         authorizationParts(datum.supplier, options?.authorizer),
         validity({ from: fromMs }),
       ],
@@ -709,8 +722,9 @@ export class AequitasContract {
   };
 
   /**
-   * 6. `ReclaimExpired`: Buyer recovers 100% of principal if `deliveryDeadline`
+   * 6. `ReclaimExpired`: Buyer recovers 100% of UTxO principal if `deliveryDeadline`
    *    passed with `proofHash === null`.
+   *    Escape-hatch exit: always permitted even if global Settings is paused.
    */
   reclaimExpired = async (
     trancheUtxo: UTxO,
@@ -720,7 +734,6 @@ export class AequitasContract {
       authorizer?: ScriptAuthorizer;
     },
   ): Promise<BuiltTx> => {
-    const settingsUtxo = await this.requireSettingsUtxo();
     const datum = decodeAequitasDatum(trancheUtxo.output.plutusData!);
     if (datum.proofHash !== null) {
       throw new Error("Cannot reclaim: supplier has already anchored delivery proof.");
@@ -735,6 +748,7 @@ export class AequitasContract {
       options?.recipientAddress ??
       credentialToAddress(datum.buyer, this.networkId);
     const { scriptCbor } = this.getScript();
+    const payoutLovelace = this.payoutLovelaceFor(trancheUtxo, datum);
 
     return this.builder.build(
       [
@@ -746,10 +760,9 @@ export class AequitasContract {
         }),
         output({
           address: payoutAddress,
-          value: { lovelace: datum.amountLovelace },
+          value: { lovelace: payoutLovelace },
           label: "aequitasBuyerReclaim",
         }),
-        referenceInput({ utxo: settingsUtxo, label: "settings" }),
         authorizationParts(datum.buyer, options?.authorizer),
         validity({ from: fromMs }),
       ],

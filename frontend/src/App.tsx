@@ -470,12 +470,21 @@ function shortHex(val: string, head = 10, tail = 8): string {
   return `${val.slice(0, head)}…${val.slice(-tail)}`;
 }
 
+function getActualUtxoLovelace(tr: AequitasTranche): bigint {
+  const raw = tr.utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity;
+  return raw ? BigInt(raw) : 0n;
+}
+
 function formatAda(lovelace: bigint): string {
   const whole = Number(lovelace) / 1_000_000;
   return `${whole.toLocaleString(undefined, { maximumFractionDigits: 2 })} tADA`;
 }
 
-function formatUsdFromLovelace(lovelace: bigint, adaUsd: number): string {
+function formatUsdFromLovelace(
+  lovelace: bigint,
+  adaUsd: number | null,
+): string {
+  if (adaUsd === null) return "—";
   const usd = (Number(lovelace) / 1_000_000) * adaUsd;
   return `≈ $${usd.toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -581,7 +590,7 @@ export function App() {
   const [walletLovelace, setWalletLovelace] = useState<bigint>(0n);
   const [walletAda, setWalletAda] = useState<string>("");
   const [walletKeyHash, setWalletKeyHash] = useState<string>("");
-  const [adaUsd, setAdaUsd] = useState<number>(0.75);
+  const [adaUsd, setAdaUsd] = useState<number | null>(null);
 
   // Chain & SaaS state
   const [settingsPaused, setSettingsPaused] = useState<boolean | null>(null);
@@ -593,8 +602,17 @@ export function App() {
     Record<string, AttestationRecord>
   >({});
 
-  // Live clock for countdowns
+  // Live clock + chain tip offset (prevents premature Claim/Reclaim clicks)
   const [nowMs, setNowMs] = useState<number>(Date.now());
+  const [chainClockOffsetMs, setChainClockOffsetMs] = useState<number>(0);
+
+  // Buyer local PDF verification results per tranche UTxO key
+  const [verifyResults, setVerifyResults] = useState<
+    Record<
+      string,
+      { fileName: string; computedHash: string; matches: boolean }
+    >
+  >({});
 
   // Feedback notice
   const [busyAction, setBusyAction] = useState<string>("");
@@ -744,7 +762,22 @@ export function App() {
         wallet: dummyWallet,
         settings: settingsRef,
       });
-      const live = await contract.listTranches();
+
+      // Sync chain tip clock offset so UI countdowns match Preprod slots
+      try {
+        const tipMs = await chainTime(provider);
+        setChainClockOffsetMs(tipMs - Date.now());
+      } catch {
+        // Keep last known offset
+      }
+
+      const rawLive = await contract.listTranches();
+      // Filter out spoofed / underfunded UTxOs where actual locked lovelace < datum.amountLovelace
+      const live = rawLive.filter(
+        (tr) =>
+          tr.datum.amountLovelace > 0n &&
+          getActualUtxoLovelace(tr) >= tr.datum.amountLovelace,
+      );
       setTranches(live);
       if (live.length > 0) {
         const firstKey = `${live[0]!.utxo.input.txHash}#${live[0]!.utxo.input.outputIndex}`;
@@ -1046,10 +1079,19 @@ export function App() {
 
       setBusyAction(
         lang === "es"
-          ? "Paso 1/3: Calculando huella SHA-256 canónica de la entrega…"
-          : "Step 1/3: Computing canonical SHA-256 delivery digest…",
+          ? attachedFileInfo
+            ? `Paso 1/3: Usando huella SHA-256 directa de ${attachedFileInfo.name}…`
+            : "Paso 1/3: Calculando huella SHA-256 canónica de la entrega…"
+          : attachedFileInfo
+            ? `Step 1/3: Anchoring direct SHA-256 fingerprint of ${attachedFileInfo.name}…`
+            : "Step 1/3: Computing canonical SHA-256 delivery digest…",
       );
       const sealed = await handleSealOnly();
+      // When a file (e.g. signed PDF receipt) is attached, anchor the file's raw SHA-256
+      // directly on-chain so the buyer can independently verify the exact PDF file offline.
+      const onChainProofHash = attachedFileInfo
+        ? attachedFileInfo.sha256
+        : sealed.proofHash;
 
       setBusyAction(
         lang === "es"
@@ -1059,7 +1101,7 @@ export function App() {
       const contract = requireConnectedContract();
       const { built, nextDatum } = await contract.submitProof(
         tranche.utxo,
-        sealed.proofHash,
+        onChainProofHash,
       );
       const txHash = await signAndSubmitBuiltTx(built);
 
@@ -1067,8 +1109,8 @@ export function App() {
         kind: "success",
         text:
           lang === "es"
-            ? `Hash SHA-256 (${shortHex(sealed.proofHash, 10, 8)}) anclado en Preprod. El cobro se habilita a las ${new Date(nextDatum.claimableAfter).toLocaleTimeString()} salvo Freno Justo.`
-            : `SHA-256 digest (${shortHex(sealed.proofHash, 10, 8)}) anchored on Preprod. Settlement unlocks at ${new Date(nextDatum.claimableAfter).toLocaleTimeString()} unless placed on bounded hold.`,
+            ? `Hash SHA-256 (${shortHex(onChainProofHash, 10, 8)}) anclado en Preprod. El cobro se habilita a las ${new Date(nextDatum.claimableAfter).toLocaleTimeString()} salvo Freno Justo.`
+            : `SHA-256 digest (${shortHex(onChainProofHash, 10, 8)}) anchored on Preprod. Settlement unlocks at ${new Date(nextDatum.claimableAfter).toLocaleTimeString()} unless placed on bounded hold.`,
         txHash,
       });
     } catch (err) {
@@ -1257,8 +1299,34 @@ export function App() {
     }
   };
 
+  const handleVerifyDeliveredFile = async (
+    trancheKey: string,
+    expectedHash: string,
+    file: File | undefined,
+  ) => {
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const hashBuf = await crypto.subtle.digest("SHA-256", buf);
+    const computedHash = Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    setVerifyResults((prev) => ({
+      ...prev,
+      [trancheKey]: {
+        fileName: file.name,
+        computedHash,
+        matches: computedHash.toLowerCase() === expectedHash.toLowerCase(),
+      },
+    }));
+  };
+
+  // Chain-aligned clock with 30s safety margin so Claim/Reclaim buttons don't enable
+  // before the Cardano Preprod node slot advances past the deadline.
+  const effectiveChainNowMs = nowMs + chainClockOffsetMs - 30_000;
+
+  // TVL computed strictly from actual on-chain UTxO lovelace (never untrusted datum claims)
   const totalLockedLovelace = tranches.reduce(
-    (acc, tr) => acc + tr.datum.amountLovelace,
+    (acc, tr) => acc + getActualUtxoLovelace(tr),
     0n,
   );
   const flaggedIncidents = orders.filter((o) => o.incidentFlagged);
@@ -1636,11 +1704,11 @@ export function App() {
                   <div style={{ marginTop: 6 }}>
                     {t.emptyBody1}
                     <a
-                      href="https://preprod.cardanoscan.io/transaction/2659f515a97c55c4a692cb9b19e7d0217f29f01270a6f3729cc358f35f16bb59"
+                      href="https://preprod.cardanoscan.io/transaction/238b240887770a1745551c3e63cc324323f07d98c980cf3c590720a2f0014543"
                       target="_blank"
                       rel="noreferrer"
                     >
-                      2659f515…bb59
+                      238b2408…4543
                     </a>
                     {t.emptyBody2}
                   </div>
@@ -1649,7 +1717,11 @@ export function App() {
                 <div className="tranche-stack">
                   {tranches.map((tr) => {
                     const key = `${tr.utxo.input.txHash}#${tr.utxo.input.outputIndex}`;
-                    const status = getTrancheStatus(tr.datum, nowMs);
+                    const actualLovelace = getActualUtxoLovelace(tr);
+                    const status = getTrancheStatus(
+                      tr.datum,
+                      effectiveChainNowMs,
+                    );
                     const badge = getStatusBadge(status, lang);
                     const matchedAtt = tr.datum.proofHash
                       ? attestations[tr.datum.proofHash.toLowerCase()]
@@ -1660,6 +1732,7 @@ export function App() {
                         (tr.datum.proofHash &&
                           o.proofHash === tr.datum.proofHash),
                     );
+                    const verification = verifyResults[key];
 
                     const isBuyer =
                       walletKeyHash !== "" &&
@@ -1697,13 +1770,10 @@ export function App() {
                                 color: "var(--navy-950)",
                               }}
                             >
-                              {formatAda(tr.datum.amountLovelace)}
+                              {formatAda(actualLovelace)}
                             </strong>
                             <span className="usd-sub">
-                              {formatUsdFromLovelace(
-                                tr.datum.amountLovelace,
-                                adaUsd,
-                              )}
+                              {formatUsdFromLovelace(actualLovelace, adaUsd)}
                             </span>
                             {matchedOrder && (
                               <span className="badge">
@@ -1840,66 +1910,154 @@ export function App() {
                                 {matchedAtt.payload.payloadSummary}&rdquo;
                               </div>
                             )}
+
+                            {/* Buyer Independent Local Document Verification (Zero Upload) */}
+                            <div
+                              style={{
+                                marginTop: 10,
+                                paddingTop: 10,
+                                borderTop: "1px dashed var(--border)",
+                                display: "flex",
+                                flexWrap: "wrap",
+                                alignItems: "center",
+                                gap: 10,
+                              }}
+                            >
+                              <label
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  color: "var(--navy-900)",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                {lang === "es"
+                                  ? "Verificar documento recibido (PDF local):"
+                                  : "Verify received document (local PDF):"}
+                                <input
+                                  type="file"
+                                  style={{ marginLeft: 8, fontSize: 11.5 }}
+                                  onChange={(e) =>
+                                    void handleVerifyDeliveredFile(
+                                      key,
+                                      tr.datum.proofHash!,
+                                      e.target.files?.[0],
+                                    )
+                                  }
+                                />
+                              </label>
+                              {verification && (
+                                <span
+                                  className={`badge ${verification.matches ? "ok" : "err"}`}
+                                >
+                                  {verification.matches
+                                    ? lang === "es"
+                                      ? `✓ Coincide exactamente con el SHA-256 on-chain (${verification.fileName})`
+                                      : `✓ Matches on-chain SHA-256 (${verification.fileName})`
+                                    : lang === "es"
+                                      ? `✗ No coincide — archivo alterado (${verification.fileName})`
+                                      : `✗ Hash mismatch — file differs (${verification.fileName})`}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         )}
 
                         <div className="actions-bar">
-                          {status === "AWAITING_PROOF" && (
-                            <button
-                              className="btn btn-navy"
-                              onClick={() => {
-                                setSelectedTrancheKey(key);
-                                setActiveTab("supplier");
-                              }}
-                            >
-                              {t.btnSubmitProof}
-                            </button>
-                          )}
-                          {status === "EXPIRED_UNPROVEN" && (
-                            <button
-                              className="btn btn-danger-outline"
-                              onClick={() => handleReclaimExpired(tr)}
-                              disabled={Boolean(busyAction)}
-                            >
-                              {t.btnReclaim}
-                            </button>
-                          )}
-                          {status === "IN_REVIEW" && !tr.datum.pauseUsed && (
-                            <button
-                              className="btn btn-danger-outline"
-                              onClick={() => handlePauseTranche(tr)}
-                              disabled={Boolean(busyAction)}
-                            >
-                              {t.btnPause}
-                            </button>
-                          )}
-                          {status === "PAUSED_DISPUTE" && (
-                            <>
+                          {status === "AWAITING_PROOF" &&
+                            (isSupplier || !wallet ? (
                               <button
-                                className="btn btn-positive"
-                                onClick={() => handleResolveDispute(tr, true)}
-                                disabled={Boolean(busyAction)}
+                                className="btn btn-navy"
+                                onClick={() => {
+                                  setSelectedTrancheKey(key);
+                                  setActiveTab("supplier");
+                                }}
                               >
-                                {t.btnArbSupplier}
+                                {t.btnSubmitProof}
                               </button>
+                            ) : (
+                              <span className="badge">
+                                {lang === "es"
+                                  ? "Solo el Proveedor puede anclar prueba"
+                                  : "Supplier wallet required to anchor proof"}
+                              </span>
+                            ))}
+                          {status === "EXPIRED_UNPROVEN" &&
+                            (isBuyer ? (
                               <button
                                 className="btn btn-danger-outline"
-                                onClick={() => handleResolveDispute(tr, false)}
+                                onClick={() => handleReclaimExpired(tr)}
                                 disabled={Boolean(busyAction)}
                               >
-                                {t.btnArbBuyer}
+                                {t.btnReclaim}
                               </button>
-                            </>
-                          )}
-                          {isClaimable && (
-                            <button
-                              className="btn btn-positive"
-                              onClick={() => handleClaimTranche(tr)}
-                              disabled={Boolean(busyAction)}
-                            >
-                              {t.btnClaim}
-                            </button>
-                          )}
+                            ) : (
+                              <span className="badge">
+                                {lang === "es"
+                                  ? "Solo el Comprador puede reclamar el capital vencido"
+                                  : "Buyer wallet required to reclaim expired principal"}
+                              </span>
+                            ))}
+                          {status === "IN_REVIEW" &&
+                            !tr.datum.pauseUsed &&
+                            (isBuyer ? (
+                              <button
+                                className="btn btn-danger-outline"
+                                onClick={() => handlePauseTranche(tr)}
+                                disabled={Boolean(busyAction)}
+                              >
+                                {t.btnPause}
+                              </button>
+                            ) : (
+                              <span className="badge">
+                                {lang === "es"
+                                  ? "Solo el Comprador puede activar el Freno Justo"
+                                  : "Buyer wallet required to trigger Fair-Hold"}
+                              </span>
+                            ))}
+                          {status === "PAUSED_DISPUTE" &&
+                            (isArb ? (
+                              <>
+                                <button
+                                  className="btn btn-positive"
+                                  onClick={() => handleResolveDispute(tr, true)}
+                                  disabled={Boolean(busyAction)}
+                                >
+                                  {t.btnArbSupplier}
+                                </button>
+                                <button
+                                  className="btn btn-danger-outline"
+                                  onClick={() =>
+                                    handleResolveDispute(tr, false)
+                                  }
+                                  disabled={Boolean(busyAction)}
+                                >
+                                  {t.btnArbBuyer}
+                                </button>
+                              </>
+                            ) : (
+                              <span className="badge warn">
+                                {lang === "es"
+                                  ? "Solo el Árbitro designado puede resolver durante la pausa"
+                                  : "Designated Arbitrator wallet required to resolve dispute"}
+                              </span>
+                            ))}
+                          {isClaimable &&
+                            (isSupplier ? (
+                              <button
+                                className="btn btn-positive"
+                                onClick={() => handleClaimTranche(tr)}
+                                disabled={Boolean(busyAction)}
+                              >
+                                {t.btnClaim}
+                              </button>
+                            ) : (
+                              <span className="badge ok">
+                                {lang === "es"
+                                  ? "Listo para cobro por la wallet del Proveedor"
+                                  : "Unlocked for Supplier wallet to claim"}
+                              </span>
+                            ))}
                           <a
                             className="btn"
                             href={`https://preprod.cardanoscan.io/transaction/${tr.utxo.input.txHash}`}
@@ -1946,19 +2104,25 @@ export function App() {
                     onChange={(e) => setAmountAda(e.target.value)}
                   />
                   <div className="usd-sub" style={{ marginTop: 4 }}>
-                    ≈ $
-                    {(
-                      (Number.isFinite(Number(amountAda))
-                        ? Number(amountAda)
-                        : 0) * adaUsd
-                    ).toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    USD{" "}
-                    <span style={{ opacity: 0.75 }}>
-                      (1 ADA ≈ ${adaUsd.toFixed(2)})
-                    </span>
+                    {adaUsd !== null ? (
+                      <>
+                        ≈ $
+                        {(
+                          (Number.isFinite(Number(amountAda))
+                            ? Number(amountAda)
+                            : 0) * adaUsd
+                        ).toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}{" "}
+                        USD{" "}
+                        <span style={{ opacity: 0.75 }}>
+                          (1 ADA ≈ ${adaUsd.toFixed(2)})
+                        </span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
                   </div>
                 </div>
               </div>
@@ -1996,6 +2160,24 @@ export function App() {
                   value={arbitratorAddrInput}
                   onChange={(e) => setArbitratorAddrInput(e.target.value)}
                 />
+                {walletAddr &&
+                  (!arbitratorAddrInput.trim() ||
+                    arbitratorAddrInput.trim() === walletAddr ||
+                    arbitratorAddrInput.trim() ===
+                      (supplierAddrInput.trim() || walletAddr)) && (
+                    <div
+                      className="badge warn"
+                      style={{
+                        marginTop: 6,
+                        display: "inline-block",
+                        whiteSpace: "normal",
+                      }}
+                    >
+                      {lang === "es"
+                        ? "⚠ Modo demo: el Árbitro coincide con el Comprador o Proveedor. En producción asigná un tercero neutral o Smart Wallet 2-de-3."
+                        : "⚠ Demo mode: Arbitrator matches Buyer or Supplier. In production, assign an independent 3rd party or 2-of-3 Smart Wallet."}
+                    </div>
+                  )}
               </div>
 
               <div className="field">

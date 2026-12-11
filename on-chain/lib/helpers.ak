@@ -30,7 +30,7 @@ pub const attacker_vkh =
 pub const smart_wallet_script_hash =
   #"55555555555555555555555555555555555555555555555555555555"
 
-/// 32-byte SHA-256 mock hash representing an ALCOA+ / delivery evidence digest.
+/// 32-byte SHA-256 mock hash representing a delivery evidence digest.
 pub const sample_proof_hash =
   #"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 

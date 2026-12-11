@@ -1,0 +1,47 @@
+name: Aequitas Protocol CI (Build, Unit & Yaci Devnet E2E)
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Install just
+        uses: extractions/setup-just@v2
+
+      - name: Install Aiken v1.1.24
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org | sh
+          echo "$HOME/.aiken/bin" >> "$GITHUB_PATH"
+          "$HOME/.aiken/bin/aikup" -v v1.1.24
+
+      - name: Install Yaci DevKit CLI
+        run: npm install -g @bloxbean/yaci-devkit
+
+      - name: Run full build (`just build`)
+        run: just build
+
+      - name: Run full test suite including Yaci devnet E2E (`just test`)
+        env:
+          CARDANO_INIT_REQUIRE_DEVNET: "1"
+        run: just test

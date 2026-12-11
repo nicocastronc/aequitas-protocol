@@ -143,10 +143,10 @@ async function makeFundedWallet(provider: YaciProvider): Promise<{
         };
 
         const proofDigest = createHash("sha256")
-          .update("ALCOA+ Batch #001 Verified Delivery", "utf-8")
+          .update("PO-2026-001 Signed Delivery Receipt PDF", "utf-8")
           .digest("hex");
 
-        // 2. Scenario A: Fund -> SubmitProof -> Global Settings Pause blocks Claim -> Unpause -> Claim
+        // 2. Scenario A: Fund -> Global Settings Pause blocks SubmitProof -> Unpause -> SubmitProof -> Claim (escape hatch)
         const nowA = await chainTime(provider);
         const fundedA = await buyerContract.fundTranche({
           buyer: credentialFromAddress(buyer.address),
@@ -163,6 +163,16 @@ async function makeFundedWallet(provider: YaciProvider): Promise<{
         const trancheA0 = await supplierContract.getTrancheUtxo(fundTxA);
         expect(trancheA0).toBeDefined();
 
+        // Global Settings pause blocks state-advancing transitions (`SubmitProof`)
+        await setGlobalPaused(true);
+        await expect(
+          supplierContract.submitProof(trancheA0!.utxo, proofDigest, {
+            ttlMs: 10_000,
+          }),
+        ).rejects.toThrow();
+
+        // Unpause Settings -> Supplier anchors proof cleanly
+        await setGlobalPaused(false);
         const proofA = await supplierContract.submitProof(
           trancheA0!.utxo,
           proofDigest,
@@ -176,22 +186,15 @@ async function makeFundedWallet(provider: YaciProvider): Promise<{
 
         await waitUntil(provider, trancheA1!.datum.claimableAfter + 1_000);
 
-        // Global Settings pause blocks Claim
+        // Non-custodial escape hatch: Claim still succeeds even while Settings is paused!
         await setGlobalPaused(true);
-        await expect(
-          supplierContract.claimTranche(trancheA1!.utxo, {
-            recipientAddress: supplier.address,
-          }),
-        ).rejects.toThrow();
-
-        // Unpause Settings -> Supplier Claims cleanly
-        await setGlobalPaused(false);
         const claimA = await supplierContract.claimTranche(trancheA1!.utxo, {
           recipientAddress: supplier.address,
         });
         const claimTxA = await signAndSubmit(claimA);
         await waitForTx(provider, claimTxA);
         expect(claimTxA).toMatch(/^[0-9a-f]{64}$/);
+        await setGlobalPaused(false);
 
         // 3. Scenario B: Fund -> SubmitProof -> Fair-Hold Pause -> Double Pause Rejected -> Arbitrator Refunds Buyer
         const nowB = await chainTime(provider);

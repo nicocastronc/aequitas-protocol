@@ -6,11 +6,11 @@
 
 A **buyer** locks tranche funds at the `aequitas` script address specifying a **supplier**, a neutral **arbitrator**, a `delivery_deadline`, a `review_window_ms`, and a `max_pause_duration_ms`.
 
-1. The **supplier** must submit a 32-byte cryptographic delivery proof (`proof_hash`, e.g., SHA-256 of a signed delivery receipt or ALCOA+ compliance batch log) before `delivery_deadline`. If no proof is anchored in time, the **buyer** reclaims 100% of the funds via `ReclaimExpired`.
+1. The **supplier** must submit a 32-byte cryptographic delivery proof (`proof_hash`, e.g., SHA-256 of a signed PDF delivery receipt or external batch report) before `delivery_deadline`. If no proof is anchored in time, the **buyer** reclaims 100% of the funds via `ReclaimExpired`.
 2. Submitting proof opens an inspection window (`claimable_after = tx_upper + review_window_ms`). If an operational or quality defect is found within that window, the **buyer** may trigger a one-time `Pause` (`tx_upper <= claimable_after`), freezing settlement until `pause_until = tx_upper + max_pause_duration_ms` and permanently setting `pause_used = True`.
-3. Strictly while the pause is active (`tx_upper < pause_until`), the pre-agreed **arbitrator** may execute `ResolveDispute` to either refund the buyer or release funds to the supplier.
-4. Once `claimable_after` is reached (when unpaused) OR `pause_until` expires without arbitrator reversal, the **supplier** can unilaterally execute `Claim`.
-5. Every validator execution reads IOG's [`contracts-library`](https://github.com/input-output-hk/contracts-library) **Settings** UTxO as a reference input (`pause_protocol == False`) and delegates actor checks to `contracts_library/authorization.is_authorized` (`Credential`), natively supporting standard wallets, multisigs, DAOs, and ContractsLibrary Smart Wallets.
+3. Strictly while the pause is active (`tx_upper < pause_until`), the pre-agreed **arbitrator** may execute `ResolveDispute` to either refund the buyer or release funds to the supplier. Payouts always enforce `>= max(datum.amount_lovelace, lovelace_of(own_input.value))` so no signer can skim excess ADA.
+4. Once `claimable_after` is reached (when unpaused) OR `max(pause_until, claimable_after)` expires without arbitrator reversal, the **supplier** can unilaterally execute `Claim`.
+5. State-advancing transitions (`SubmitProof`, `Pause`) read IOG's [`contracts-library`](https://github.com/input-output-hk/contracts-library) **Settings** UTxO as a reference input (`pause_protocol == False`), while terminal exit paths (`Claim`, `ReclaimExpired`, `ResolveDispute`) remain **always enabled as a non-custodial escape hatch** so no admin key can freeze user funds. All actor checks delegate to `contracts_library/authorization.is_authorized` (`Credential`), natively supporting standard wallets, multisigs, DAOs, and ContractsLibrary Smart Wallets.
 
 ## Actors
 

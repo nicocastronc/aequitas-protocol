@@ -3,18 +3,20 @@ import type { Lang } from "./i18n";
 
 export function WorkspacePreview({
   lang,
-  adaUsdRate = 0.75,
+  adaUsdRate = null,
 }: {
   lang: Lang;
-  adaUsdRate?: number;
+  adaUsdRate?: number | null;
 }) {
   const [slide, setSlide] = useState<0 | 1 | 2>(0);
   const es = lang === "es";
   const fmtUsd = (ada: number) =>
-    `≈ $${(ada * adaUsdRate).toLocaleString("en-US", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    })} USD`;
+    adaUsdRate === null
+      ? "—"
+      : `≈ $${(ada * adaUsdRate).toLocaleString("en-US", {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        })} USD`;
 
   const tabs = es
     ? [
@@ -75,7 +77,11 @@ export function WorkspacePreview({
                 ? "Cuenta Corporativa: Austral Manufacturing S.A."
                 : "Corporate Account: Austral Manufacturing S.A."}
             </div>
-            <div className="chrome-badge">Cardano Mainnet-Ready</div>
+            <div className="chrome-badge">
+              {es
+                ? "Vista Previa · Datos Ilustrativos"
+                : "Product Preview · Illustrative"}
+            </div>
           </div>
 
           <div className="browser-body">
