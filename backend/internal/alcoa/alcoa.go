@@ -9,16 +9,16 @@ import (
 	"time"
 )
 
-// SealRequest represents an operational or commercial delivery batch to be
-// sealed under ALCOA+ data-integrity principles before anchoring its 32-byte
-// SHA-256 digest on Cardano via Aequitas `SubmitProof`.
+// SealRequest represents a commercial or operational delivery record to be
+// canonicalized into a deterministic 32-byte SHA-256 commitment before
+// anchoring on Cardano via Aequitas `SubmitProof`.
 type SealRequest struct {
 	OrderRef        string `json:"orderRef"`
-	OperatorID      string `json:"operatorId"`      // Attributable: device/edge node or authorized signatory
-	EquipmentSource string `json:"equipmentSource"` // Heterogeneous IIoT / ERP source
-	PayloadSummary  string `json:"payloadSummary"`  // Legible & Accurate batch/delivery summary
-	MetricsJSON     string `json:"metricsJson"`     // Original sensor/QA reading snapshot
-	RecordedAtISO   string `json:"recordedAtIso"`   // Contemporaneous capture timestamp
+	OperatorID      string `json:"operatorId"`      // Signatory, author, or external node ID
+	EquipmentSource string `json:"equipmentSource"` // Document, ERP, or external IIoT source
+	PayloadSummary  string `json:"payloadSummary"`  // Delivery receipt / milestone summary
+	MetricsJSON     string `json:"metricsJson"`     // Structured metadata snapshot
+	RecordedAtISO   string `json:"recordedAtIso"`   // Capture timestamp (RFC3339)
 }
 
 // CanonicalPayload has a deterministic field order so any auditor, buyer, or
@@ -34,16 +34,16 @@ type CanonicalPayload struct {
 	RecordedAtISO   string `json:"recordedAtIso"`
 }
 
-// Attestation is the stored SaaS compliance record paired with an on-chain proof_hash.
+// Attestation is the stored off-chain evidence record paired with an on-chain proof_hash.
 type Attestation struct {
-	ProofHash     string           `json:"proofHash"`
-	CanonicalJSON string           `json:"canonicalJson"`
-	Payload       CanonicalPayload `json:"payload"`
-	ALCOAVerified map[string]bool  `json:"alcoaVerified"`
-	SealedAtISO   string           `json:"sealedAtIso"`
+	ProofHash      string           `json:"proofHash"`
+	CanonicalJSON  string           `json:"canonicalJson"`
+	Payload        CanonicalPayload `json:"payload"`
+	FieldsVerified map[string]bool  `json:"fieldsVerified"`
+	SealedAtISO    string           `json:"sealedAtIso"`
 }
 
-// Seal validates ALCOA+ completeness and computes the deterministic 32-byte SHA-256 digest.
+// Seal validates required fields and computes the deterministic 32-byte SHA-256 digest.
 func Seal(req SealRequest, now time.Time) (Attestation, error) {
 	orderRef := strings.TrimSpace(req.OrderRef)
 	operatorID := strings.TrimSpace(req.OperatorID)
@@ -62,17 +62,17 @@ func Seal(req SealRequest, now time.Time) (Attestation, error) {
 	}
 
 	if orderRef == "" {
-		return Attestation{}, errors.New("orderRef is required (ALCOA+ Consistent/Complete)")
+		return Attestation{}, errors.New("orderRef is required")
 	}
 	if operatorID == "" {
-		return Attestation{}, errors.New("operatorId is required (ALCOA+ Attributable)")
+		return Attestation{}, errors.New("operatorId is required")
 	}
 	if summary == "" {
-		return Attestation{}, errors.New("payloadSummary is required (ALCOA+ Legible/Original)")
+		return Attestation{}, errors.New("payloadSummary is required")
 	}
 
 	canonical := CanonicalPayload{
-		Schema:          "aequitas.alcoa.v1",
+		Schema:          "aequitas.evidence.v1",
 		OrderRef:        orderRef,
 		OperatorID:      operatorID,
 		EquipmentSource: source,
@@ -92,13 +92,12 @@ func Seal(req SealRequest, now time.Time) (Attestation, error) {
 		ProofHash:     hashHex,
 		CanonicalJSON: string(rawBytes),
 		Payload:       canonical,
-		ALCOAVerified: map[string]bool{
-			"attributable":    operatorID != "",
-			"legible":         summary != "",
-			"contemporaneous": recordedAt != "",
-			"original":        true,
-			"accurate":        true,
-			"enduringOnChain": true,
+		FieldsVerified: map[string]bool{
+			"orderRefPresent":  orderRef != "",
+			"signatoryPresent": operatorID != "",
+			"summaryPresent":   summary != "",
+			"timestampPresent": recordedAt != "",
+			"sha256Computed":   true,
 		},
 		SealedAtISO: now.UTC().Format(time.RFC3339),
 	}, nil

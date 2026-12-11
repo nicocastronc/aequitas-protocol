@@ -1,5 +1,5 @@
-# Backend component (Go SaaS API) — ALCOA+ SHA-256 sealing, B2B order ledger,
-# and Pleroma IIoT operational incident webhooks.
+# Backend component (Go SaaS API) — Canonical SHA-256 evidence sealing, B2B order ledger,
+# and external operational incident webhooks.
 # Part of aequitas. Degrades gracefully if Go is not installed on the host.
 
 build:

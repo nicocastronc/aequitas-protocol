@@ -22,7 +22,7 @@ test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
 
-# --- Backend (Go ALCOA+ SaaS API) ---
+# --- Backend (Go SaaS API) ---
 build-backend:
     @echo '{{BOLD + CYAN}}▶ backend · building · Go SaaS API{{NORMAL}}'
     @just -f backend/Justfile build
@@ -40,11 +40,11 @@ test-frontend: build-off-chain
     @echo '{{BOLD + CYAN}}▶ frontend · typechecking · Vite Preprod dApp{{NORMAL}}'
     @just -f frontend/Justfile test
 
-# Launch the Preprod web dApp on http://localhost:5173 (starts Go ALCOA+ SaaS API on :8090 when Go is installed)
+# Launch the Preprod web dApp on http://localhost:5173 (starts Go SaaS API on :8090 when Go is installed)
 frontend: build-on-chain build-off-chain
     @echo '{{BOLD + CYAN}}▶ frontend · launching Aequitas Preprod dApp (http://localhost:5173){{NORMAL}}'
     @if command -v go >/dev/null 2>&1; then \
-      echo '  + starting Go ALCOA+ SaaS API on http://localhost:8090 ...'; \
+      echo '  + starting Go SaaS API on http://localhost:8090 ...'; \
       (cd backend && go run .) & \
       GO_PID=$!; \
       trap "kill $GO_PID 2>/dev/null || true" EXIT INT TERM; \

@@ -149,7 +149,12 @@ async function fetchKoiosAddressUtxosResilient(
     if (useAuth && apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
     }
-    return fetch(url, { method: "POST", headers, body });
+    return fetch(url, {
+      method: "POST",
+      headers,
+      body,
+      signal: AbortSignal.timeout(10000),
+    });
   };
 
   let res: Response;
@@ -211,6 +216,95 @@ function buildProvider(kind: ProviderKind, apiKey: string): AequitasProvider {
   const kp = trimmed
     ? new KoiosProvider("preprod", trimmed)
     : new KoiosProvider("preprod");
+
+  // Configure finite timeout + automatic CORS/Auth fallback on internal Axios instance
+  // (Mainnet-minted Koios JWTs can fail browser OPTIONS preflight against preprod.koios.rest).
+  const internalAxios = (
+    kp as unknown as {
+      _axiosInstance?: {
+        defaults: { timeout?: number; headers?: Record<string, unknown> };
+        interceptors?: {
+          response: {
+            use: (
+              onFulfilled: (v: unknown) => unknown,
+              onRejected: (err: unknown) => Promise<unknown>,
+            ) => void;
+          };
+        };
+        request: (cfg: Record<string, unknown>) => Promise<unknown>;
+      };
+    }
+  )._axiosInstance;
+
+  if (internalAxios) {
+    internalAxios.defaults.timeout = 10000;
+    internalAxios.interceptors?.response.use(
+      (v) => v,
+      async (err: unknown) => {
+        const cfg = (err as { config?: Record<string, unknown> })?.config;
+        if (cfg && !cfg._retriedPublic) {
+          cfg._retriedPublic = true;
+          const cleanHeaders = {
+            ...((cfg.headers as Record<string, unknown>) ?? {}),
+          };
+          delete cleanHeaders.Authorization;
+          delete cleanHeaders.authorization;
+          if (internalAxios.defaults.headers) {
+            delete (
+              internalAxios.defaults.headers as Record<string, unknown>
+            ).Authorization;
+            const common = (
+              internalAxios.defaults.headers as {
+                common?: Record<string, unknown>;
+              }
+            ).common;
+            if (common) delete common.Authorization;
+          }
+          cfg.headers = cleanHeaders;
+          return internalAxios.request(cfg);
+        }
+        throw err;
+      },
+    );
+  }
+
+  // Fast 1-request chain tip reader (avoids 2-step tip + block_info round-trip & preflight)
+  kp.fetchLatestBlock = async () => {
+    const res = await fetch("https://preprod.koios.rest/api/v1/tip", {
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      throw new Error(`Koios tip HTTP ${res.status}`);
+    }
+    const rows = (await res.json()) as Array<{
+      hash: string;
+      epoch_no: number;
+      abs_slot: number;
+      epoch_slot: number;
+      block_no?: number;
+      block_time: number;
+    }>;
+    const tip = rows[0];
+    if (!tip) throw new Error("Koios returned empty tip");
+    return {
+      time: Number(tip.block_time),
+      hash: tip.hash,
+      slot: String(tip.abs_slot),
+      epoch: tip.epoch_no,
+      epochSlot: String(tip.epoch_slot),
+      height: tip.block_no,
+      confirmations: 1,
+      fees: "0",
+      nextBlock: "",
+      operationalCertificate: "",
+      output: "0",
+      previousBlock: "",
+      size: 0,
+      slotLeader: "",
+      txCount: 0,
+      VRFKey: "",
+    };
+  };
 
   // Override MeshJS KoiosProvider.fetchAddressUTxOs which silently catches 429/CORS errors and returns `[]`
   kp.fetchAddressUTxOs = (address: string, asset?: string) =>
@@ -315,18 +409,6 @@ function createLiveBrowserTxWallet(
     getUtxos: fetchLiveUtxos,
     getCollateral: async () => {
       const live = await fetchLiveUtxos();
-      const liveKeys = new Set(
-        live.map((u) => `${u.input.txHash}#${u.input.outputIndex}`),
-      );
-      try {
-        const walletCol = await bw.getCollateral();
-        const validCol = (walletCol ?? []).filter((u) =>
-          liveKeys.has(`${u.input.txHash}#${u.input.outputIndex}`),
-        );
-        if (validCol.length > 0) return validCol;
-      } catch {
-        // Auto-select pure-ADA UTxO >= 5 ADA when wallet collateral isn't manually set
-      }
       return live.filter(
         (u) =>
           u.output.amount.length === 1 &&
@@ -334,8 +416,11 @@ function createLiveBrowserTxWallet(
           BigInt(u.output.amount[0].quantity) >= 5_000_000n,
       );
     },
-    signTx: (unsignedTx: string, partialSign?: boolean) =>
-      bw.signTx(unsignedTx, partialSign),
+    signTx: (
+      unsignedTx: string,
+      partialSign?: boolean,
+      returnFullTx?: boolean,
+    ) => bw.signTx(unsignedTx, partialSign, returnFullTx),
     submitTx: (tx: string) => bw.submitTx(tx),
   } as unknown as TxWallet;
 }
@@ -424,7 +509,7 @@ async function webCryptoSealFallback(input: {
 }): Promise<AttestationRecord> {
   const recordedAtIso = new Date().toISOString();
   const payload = {
-    schema: "aequitas.alcoa.v1",
+    schema: "aequitas.evidence.v1",
     orderRef: input.orderRef.trim(),
     operatorId: input.operatorId.trim(),
     equipmentSource: input.equipmentSource.trim() || "Aequitas-WebCrypto",
@@ -750,6 +835,11 @@ export function App() {
     if (!wallet) {
       throw new Error("Wallet disconnected");
     }
+    setBusyAction(
+      lang === "es"
+        ? "Esperando tu firma en Lace Wallet (revisá la ventana emergente de Lace)…"
+        : "Waiting for signature in Lace Wallet (check your Lace popup window)…",
+    );
     await built.sign();
     const signedHex = built.signedTx;
     if (!signedHex) {
@@ -759,6 +849,12 @@ export function App() {
           : "Wallet did not return all required signatures for this transaction.",
       );
     }
+
+    setBusyAction(
+      lang === "es"
+        ? "Enviando transacción firmada a Cardano Preprod…"
+        : "Submitting signed transaction to Cardano Preprod…",
+    );
 
     // 1. Primary CIP-30 submission via the user's connected wallet node (Lace / Eternl).
     // 2. Automatic fallback to direct native binary CBOR fetch against Koios / Blockfrost.
@@ -878,32 +974,42 @@ export function App() {
 
   const handleSealOnly = async (): Promise<AttestationRecord> => {
     if (goOnline) {
-      const res = await fetch(`${__AEQUITAS_API_BASE__}/api/attestations/seal`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderRef: proofOrderRef,
-          operatorId,
-          equipmentSource,
-          payloadSummary,
-          metricsJson: JSON.stringify({
-            slaVerified: true,
-            source: equipmentSource,
+      try {
+        const res = await fetch(`${__AEQUITAS_API_BASE__}/api/attestations/seal`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(3500),
+          body: JSON.stringify({
+            orderRef: proofOrderRef,
+            operatorId,
+            equipmentSource,
+            payloadSummary,
+            metricsJson: JSON.stringify({
+              slaVerified: true,
+              source: equipmentSource,
+            }),
           }),
-        }),
-      });
-      if (!res.ok) {
-        const errBody = (await res.json()) as { error?: string };
-        throw new Error(errBody.error || "Failed to seal ALCOA+ attestation");
+        });
+        if (!res.ok) {
+          const errBody = (await res.json()) as { error?: string };
+          throw new Error(
+            errBody.error || "Failed to compute canonical SHA-256 commitment",
+          );
+        }
+        const sealed = (await res.json()) as AttestationRecord;
+        setLastSealed(sealed);
+        setAttestations((prev) => ({
+          ...prev,
+          [sealed.proofHash.toLowerCase()]: sealed,
+        }));
+        await fetchGoSaaS();
+        return sealed;
+      } catch (err) {
+        // If validation error (400), rethrow; if local Go API timed out, fall back to browser WebCrypto
+        if (err instanceof Error && !err.name.includes("Timeout") && !err.message.includes("fetch")) {
+          throw err;
+        }
       }
-      const sealed = (await res.json()) as AttestationRecord;
-      setLastSealed(sealed);
-      setAttestations((prev) => ({
-        ...prev,
-        [sealed.proofHash.toLowerCase()]: sealed,
-      }));
-      await fetchGoSaaS();
-      return sealed;
     }
 
     const fallback = await webCryptoSealFallback({
@@ -940,10 +1046,16 @@ export function App() {
 
       setBusyAction(
         lang === "es"
-          ? "Sellando SHA-256 ALCOA+ y enviando SubmitProof Plutus V3…"
-          : "Sealing ALCOA+ SHA-256 & submitting Plutus V3 proof…",
+          ? "Paso 1/3: Calculando huella SHA-256 canónica de la entrega…"
+          : "Step 1/3: Computing canonical SHA-256 delivery digest…",
       );
       const sealed = await handleSealOnly();
+
+      setBusyAction(
+        lang === "es"
+          ? "Paso 2/3: Evaluando contrato Plutus V3 (SubmitProof) en Preprod…"
+          : "Step 2/3: Evaluating Plutus V3 validator (SubmitProof) on Preprod…",
+      );
       const contract = requireConnectedContract();
       const { built, nextDatum } = await contract.submitProof(
         tranche.utxo,

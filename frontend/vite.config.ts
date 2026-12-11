@@ -55,6 +55,9 @@ export default defineConfig(({ mode }) => {
       __AEQUITAS_DEMETER_KEY__: JSON.stringify(demeterKey),
       __AEQUITAS_API_BASE__: JSON.stringify(apiBase),
     },
+    optimizeDeps: {
+      include: ["scalus"],
+    },
     server: {
       port: 5173,
       strictPort: false,

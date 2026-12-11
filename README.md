@@ -113,13 +113,13 @@ Copy `.env.example` to `.env` (or `frontend/.env.example` to `frontend/.env`) an
 
 ### Single-Command Preprod Frontend (`just frontend`)
 ```bash
-just frontend          # Builds blueprint + SDK, starts Go ALCOA+ SaaS API (:8090) & Preprod dApp (http://localhost:5173)
+just frontend          # Builds blueprint + SDK, starts Go SaaS API (:8090) & Preprod dApp (http://localhost:5173)
 ```
 
 ### Build & Test Commands
 ```bash
 just build             # Compile Aiken validators, MeshJS SDK, Go SaaS backend, and Vite frontend bundle
-just test              # Run Aiken (20 tests), MeshJS (12 tests), Go ALCOA+ tests, frontend typecheck & devnet E2E
+just test              # Run Aiken (20 tests), MeshJS (12 tests), Go backend tests, frontend typecheck & devnet E2E
 just test-on-chain     # Run Aiken validator unit & security suite only
 just clean             # Clean all build artifacts
 ```
