@@ -38,6 +38,26 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: [
+      {
+        // Breaks circular CJS require in @harmoniclabs/cbor (`CborString` -> `Cbor` -> `SubCborRef extends CborString`)
+        // which causes `Class extends value undefined` in Rollup production builds.
+        name: "fix-harmoniclabs-cbor-cycle",
+        enforce: "pre",
+        transform(code, id) {
+          if (
+            id.replace(/\\/g, "/").endsWith("@harmoniclabs/cbor/dist/CborString/index.js") &&
+            code.includes('var Cbor_1 = require("../Cbor/index.js");')
+          ) {
+            return code
+              .replace('var Cbor_1 = require("../Cbor/index.js");', "")
+              .replace(
+                "Cbor_1.Cbor.encode(jsonCbor)",
+                'require("../Cbor/index.js").Cbor.encode(jsonCbor)',
+              );
+          }
+          return null;
+        },
+      },
       react(),
       nodePolyfills({
         include: ["buffer", "crypto", "stream", "util", "events", "process"],
@@ -67,6 +87,10 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: "es2022",
+      commonjsOptions: {
+        strictRequires: true,
+        transformMixedEsModules: true,
+      },
     },
   };
 });
