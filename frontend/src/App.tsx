@@ -133,13 +133,20 @@ function AequitasLogoMark({ size = 38 }: { size?: number }) {
   );
 }
 
+function getKoiosBaseUrl(): string {
+  if (typeof window !== "undefined" && window.location.origin.startsWith("http")) {
+    return `${window.location.origin}/api/koios`;
+  }
+  return "https://preprod.koios.rest/api/v1";
+}
+
 async function fetchKoiosAddressUtxosResilient(
   kp: KoiosProvider,
   address: string,
   asset: string | undefined,
   apiKey: string,
 ): Promise<UTxO[]> {
-  const url = "https://preprod.koios.rest/api/v1/address_info";
+  const url = `${getKoiosBaseUrl()}/address_info`;
   const body = JSON.stringify({ _addresses: [address] });
 
   const attemptFetch = async (useAuth: boolean): Promise<Response> => {
@@ -213,16 +220,21 @@ function buildProvider(kind: ProviderKind, apiKey: string): AequitasProvider {
       `https://${trimmed}.cardano-preprod.blockfrost-m1.dmtr.host/api/v0`,
     );
   }
+  const koiosBase = getKoiosBaseUrl();
   const kp = trimmed
     ? new KoiosProvider("preprod", trimmed)
     : new KoiosProvider("preprod");
 
-  // Configure finite timeout + automatic CORS/Auth fallback on internal Axios instance
-  // (Mainnet-minted Koios JWTs can fail browser OPTIONS preflight against preprod.koios.rest).
+  // Route internal Axios requests through the same-origin proxy (/api/koios)
+  // while keeping `_network = "preprod"` intact for MeshJS network checks.
   const internalAxios = (
     kp as unknown as {
       _axiosInstance?: {
-        defaults: { timeout?: number; headers?: Record<string, unknown> };
+        defaults: {
+          baseURL?: string;
+          timeout?: number;
+          headers?: Record<string, unknown>;
+        };
         interceptors?: {
           response: {
             use: (
@@ -237,7 +249,16 @@ function buildProvider(kind: ProviderKind, apiKey: string): AequitasProvider {
   )._axiosInstance;
 
   if (internalAxios) {
-    internalAxios.defaults.timeout = 10000;
+    internalAxios.defaults.baseURL = koiosBase;
+    internalAxios.defaults.timeout = 12000;
+    if (!trimmed && internalAxios.defaults.headers) {
+      delete (internalAxios.defaults.headers as Record<string, unknown>)
+        .Authorization;
+      const common = (
+        internalAxios.defaults.headers as { common?: Record<string, unknown> }
+      ).common;
+      if (common) delete common.Authorization;
+    }
     internalAxios.interceptors?.response.use(
       (v) => v,
       async (err: unknown) => {
@@ -268,9 +289,9 @@ function buildProvider(kind: ProviderKind, apiKey: string): AequitasProvider {
     );
   }
 
-  // Fast 1-request chain tip reader (avoids 2-step tip + block_info round-trip & preflight)
+  // Fast 1-request chain tip reader via same-origin proxy
   kp.fetchLatestBlock = async () => {
-    const res = await fetch("https://preprod.koios.rest/api/v1/tip", {
+    const res = await fetch(`${koiosBase}/tip`, {
       signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) {
@@ -435,7 +456,7 @@ async function submitCborViaProviderFetch(
     type: "application/cbor",
   });
 
-  let url = "https://preprod.koios.rest/api/v1/submittx";
+  let url = `${getKoiosBaseUrl()}/submittx`;
   const headers: Record<string, string> = {
     "Content-Type": "application/cbor",
   };
@@ -707,6 +728,16 @@ export function App() {
   );
 
   const fetchGoSaaS = useCallback(async () => {
+    // Skip probing local Go API when hosted on a public HTTPS domain (e.g., Cloudflare Pages)
+    if (
+      typeof window !== "undefined" &&
+      __AEQUITAS_API_BASE__.includes("localhost") &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1"
+    ) {
+      setGoOnline(false);
+      return;
+    }
     try {
       const health = await fetch(`${__AEQUITAS_API_BASE__}/api/health`, {
         signal: AbortSignal.timeout(2500),
