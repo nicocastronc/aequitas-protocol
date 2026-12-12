@@ -1,5 +1,5 @@
 use aequitas/types.{
-  AequitasDatum, expected_proof_hash_len, max_tx_validity_ms,
+  AequitasDatum, expected_proof_hash_len, hard_max_pause_ms, max_tx_validity_ms,
 }
 use aiken/collection/list
 use aiken/interval.{Finite, Interval, IntervalBound, is_empty}
@@ -210,11 +210,17 @@ pub fn validate_pause(
   } = tx
 
   let (_tx_lower, tx_upper) = bounded_validity_window(validity_range)
+  let effective_pause_ms =
+    if datum.max_pause_duration_ms > hard_max_pause_ms {
+      hard_max_pause_ms
+    } else {
+      datum.max_pause_duration_ms
+    }
   let expected_datum =
     AequitasDatum {
       ..datum,
       pause_used: True,
-      pause_until: Some(tx_upper + datum.max_pause_duration_ms),
+      pause_until: Some(tx_upper + effective_pause_ms),
     }
 
   and {

@@ -6,8 +6,13 @@ use cardano/address.{Credential}
 /// by submitting a transaction with a far-future upper validity bound.
 pub const max_tx_validity_ms: Int = 900_000
 
-/// Expected length in bytes of a SHA-256 / Blake2b-256 delivery proof hash.
+/// Expected length in bytes of a SHA-256 / Blake2b-256 delivery commitment hash.
 pub const expected_proof_hash_len: Int = 32
+
+/// Compiled protocol-level hard ceiling on any single bounded dispute pause
+/// (30 days in ms). Even if a buyer sets a larger `max_pause_duration_ms` in
+/// the datum when funding, `Pause` clamps the freeze duration to this hard cap.
+pub const hard_max_pause_ms: Int = 2_592_000_000
 
 /// Inline datum for an Aequitas B2B payment tranche.
 ///

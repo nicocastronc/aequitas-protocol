@@ -1735,11 +1735,11 @@ export function App() {
                   <div style={{ marginTop: 6 }}>
                     {t.emptyBody1}
                     <a
-                      href="https://preprod.cardanoscan.io/transaction/238b240887770a1745551c3e63cc324323f07d98c980cf3c590720a2f0014543"
+                      href="https://preprod.cardanoscan.io/transaction/a8aab8e4fb24a1c5eebce02ed4dfbf696582bf1d398c8c9719e62921e453d01b"
                       target="_blank"
                       rel="noreferrer"
                     >
-                      238b2408…4543
+                      a8aab8e4…d01b
                     </a>
                     {t.emptyBody2}
                   </div>
@@ -1821,7 +1821,23 @@ export function App() {
                             </span>
                           </div>
 
-                          <div style={{ display: "flex", gap: 8 }}>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            {(tr.datum.arbitrator.hash === tr.datum.buyer.hash ||
+                              tr.datum.arbitrator.hash ===
+                                tr.datum.supplier.hash) && (
+                              <span
+                                className="badge warn"
+                                title={
+                                  lang === "es"
+                                    ? "El árbitro de este tramo coincide con el Comprador o el Proveedor (aceptable solo en pruebas/demo)."
+                                    : "This tranche's arbitrator matches Buyer or Supplier (acceptable for demo/testing only)."
+                                }
+                              >
+                                {lang === "es"
+                                  ? "⚠ Árbitro no neutral (Demo)"
+                                  : "⚠ Non-Neutral Arbitrator (Demo)"}
+                              </span>
+                            )}
                             {tr.datum.pauseUsed && (
                               <span className="badge warn">
                                 {t.singleHoldConsumed}

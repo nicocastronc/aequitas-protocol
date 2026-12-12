@@ -46,6 +46,9 @@ export const LANGUAGE_VERSION = "V3" as const;
 /** Maximum allowed tx validity range span on-chain (15 minutes in ms). */
 export const MAX_TX_VALIDITY_MS = 900_000;
 
+/** Compiled protocol-level hard ceiling on any single bounded dispute pause (30 days in ms). */
+export const HARD_MAX_PAUSE_MS = 2_592_000_000;
+
 /** Default tx validity TTL used for bounded actions (`SubmitProof`, `Pause`). */
 export const DEFAULT_ACTION_TTL_MS = 180_000;
 
@@ -564,10 +567,14 @@ export class AequitasContract {
       datum.claimableAfter,
     );
 
+    const effectivePauseMs = Math.min(
+      datum.maxPauseDurationMs,
+      HARD_MAX_PAUSE_MS,
+    );
     const nextDatum: AequitasDatum = {
       ...datum,
       pauseUsed: true,
-      pauseUntil: untilMs + datum.maxPauseDurationMs,
+      pauseUntil: untilMs + effectivePauseMs,
     };
 
     const { scriptCbor } = this.getScript();

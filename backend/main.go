@@ -17,8 +17,8 @@ import (
 const (
 	PreprodSettingsPolicyID      = "5e34d80c45e2744833f32136c5588cf5f77b04e292eb61f1544d5a04"
 	PreprodSettingsAddress       = "addr_test1wp0rfkqvgh38gjpn7vsnd32c3n6lw7cyu2fwkc0323x45pq9a3h2w"
-	PreprodAequitasValidatorHash = "ec5a2aeea82c95ef1ebe630757c0653037932d6999a7e468f2f56278"
-	PreprodAequitasScriptAddress = "addr_test1wrk952hw4qkftmc7he3sw47qv5cr0yeddxv60erg7t6ky7qkk8tse"
+	PreprodAequitasValidatorHash = "67a77ff8804b00fc65a61b10b9e277396f6fe00c6d56adb202af56d8"
+	PreprodAequitasScriptAddress = "addr_test1wpn6wllcsp9splr95cd3pw0zwuuk7mlqp3k4dtdjq2h4dkqrjalse"
 )
 
 // CommercialOrder pairs off-chain B2B invoice/SLA metadata with an on-chain Aequitas tranche.

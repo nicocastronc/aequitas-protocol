@@ -1,6 +1,6 @@
 use aequitas/types.{
   AequitasDatum, AequitasRedeemer, Claim, Pause, ReclaimExpired, ResolveDispute,
-  SubmitProof,
+  SubmitProof, hard_max_pause_ms, max_tx_validity_ms,
 }
 use aequitas/validation.{
   single_script_input, validate_claim, validate_pause, validate_reclaim_expired,
@@ -668,4 +668,268 @@ test fail_claim_before_claimable_after_when_short_pause_expires() fail {
     }
 
   run_aequitas(datum, Claim, tx)
+}
+
+// 26. Boundary Pair (Positive): Pause with exact max_tx_validity_ms (900,000 ms) passes.
+test success_pause_at_exact_max_validity_span() {
+  let claimable = 2_000_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  let tx_upper = tx_lower + max_tx_validity_ms
+  let expected_paused = paused_datum(claimable, tx_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 27. Boundary Pair (Negative): Pause with max_tx_validity_ms + 1 (900,001 ms) fails.
+test fail_pause_at_max_validity_plus_one() fail {
+  let claimable = 2_000_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  let tx_upper = tx_lower + max_tx_validity_ms + 1
+  let expected_paused = paused_datum(claimable, tx_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 28. Security: Pause rejected after buyer's inspection window (`claimable_after`) closes.
+test fail_pause_after_review_window_closes() fail {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = claimable - 10_000
+  let tx_upper = claimable + 1
+  let expected_paused = paused_datum(claimable, tx_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 29. Security: Pause rejected before supplier submits delivery commitment.
+test fail_pause_before_proof_submitted() fail {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 500_000
+  let tx_upper = 550_000
+  let expected_paused =
+    AequitasDatum {
+      ..datum,
+      pause_used: True,
+      pause_until: Some(tx_upper + default_max_pause),
+    }
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 30. Security: ResolveDispute rejected when no active Pause exists.
+test fail_resolve_dispute_without_active_pause() fail {
+  let datum = proof_submitted_datum(760_000)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(600_000, 650_000),
+      extra_signatories: [arbitrator_vkh],
+    }
+
+  run_aequitas(datum, ResolveDispute { release_to_supplier: False }, tx)
+}
+
+// 31. Security: ReclaimExpired rejected before delivery_deadline has passed.
+test fail_reclaim_expired_before_deadline() fail {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(default_deadline, default_deadline + 60_000),
+      extra_signatories: [buyer_vkh],
+    }
+
+  run_aequitas(datum, ReclaimExpired, tx)
+}
+
+// 32. Security: SubmitProof cannot overwrite an already-anchored proof hash.
+test fail_submit_proof_overwrite_existing() fail {
+  let datum = proof_submitted_datum(760_000)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 500_000
+  let tx_upper = 550_000
+  let expected_next = proof_submitted_datum(tx_upper + default_review_window)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_next, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, SubmitProof { proof_hash: sample_proof_hash }, tx)
+}
+
+// 33. Authorization: Claim rejected when signed by non-supplier (attacker/buyer).
+test fail_claim_wrong_signer() fail {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.supplier, default_principal)],
+      validity_range: interval.between(claimable, claimable + 60_000),
+      extra_signatories: [buyer_vkh],
+    }
+
+  run_aequitas(datum, Claim, tx)
+}
+
+// 34. Authorization: Pause rejected when signed by supplier instead of buyer.
+test fail_pause_wrong_signer_supplier() fail {
+  let claimable = 760_000
+  let datum = proof_submitted_datum(claimable)
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  let tx_upper = 650_000
+  let expected_paused = paused_datum(claimable, tx_upper + default_max_pause)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_paused, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
+}
+
+// 35. Authorization: ResolveDispute rejected when signed by buyer instead of arbitrator.
+test fail_resolve_dispute_wrong_signer() fail {
+  let claimable = 760_000
+  let pause_expiry = 1_250_000
+  let datum = paused_datum(claimable, pause_expiry)
+  let out_ref = mock_output_reference(0)
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_payout_output(datum.buyer, default_principal)],
+      validity_range: interval.between(1_000_000, pause_expiry - 1),
+      extra_signatories: [buyer_vkh],
+    }
+
+  run_aequitas(datum, ResolveDispute { release_to_supplier: False }, tx)
+}
+
+// 36. Continuation Integrity: Reject tampering with arbitrator or reducing ADA in SubmitProof.
+test fail_submit_proof_tampered_arbitrator() fail {
+  let datum = base_funded_datum()
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 500_000
+  let tx_upper = 560_000
+  let tampered_next =
+    AequitasDatum {
+      ..proof_submitted_datum(tx_upper + default_review_window),
+      arbitrator: VerificationKey(attacker_vkh),
+    }
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(tampered_next, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [supplier_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, SubmitProof { proof_hash: sample_proof_hash }, tx)
+}
+
+// 37. Compiled Hard Cap: Even if a buyer funded a datum with a 100-year max_pause_duration_ms,
+//     Pause clamps `pause_until` to `tx_upper + hard_max_pause_ms` (30 days).
+test success_pause_clamps_excessive_datum_max_pause_to_hard_cap() {
+  let claimable = 760_000
+  let hundred_years_ms = 3_153_600_000_000
+  let datum =
+    AequitasDatum {
+      ..proof_submitted_datum(claimable),
+      max_pause_duration_ms: hundred_years_ms,
+    }
+  let out_ref = mock_output_reference(0)
+  let tx_lower = 600_000
+  let tx_upper = 650_000
+  let expected_clamped =
+    AequitasDatum {
+      ..datum,
+      pause_used: True,
+      pause_until: Some(tx_upper + hard_max_pause_ms),
+    }
+
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [mock_tranche_input(out_ref, datum, default_principal)],
+      outputs: [mock_continuing_output(expected_clamped, default_principal)],
+      validity_range: interval.between(tx_lower, tx_upper),
+      extra_signatories: [buyer_vkh],
+    }
+      |> with_settings(False)
+
+  run_aequitas(datum, Pause, tx)
 }

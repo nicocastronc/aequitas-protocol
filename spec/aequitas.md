@@ -25,6 +25,7 @@ A **buyer** locks tranche funds at the `aequitas` script address specifying a **
 
 ### Constants
 - `max_tx_validity_ms = 900_000` (15 minutes): Maximum transaction validity range span permitted on `SubmitProof` and `Pause`, preventing an attacker from stretching future deadlines via an inflated `tx_upper`.
+- `hard_max_pause_ms = 2_592_000_000` (30 days): Protocol-level compiled ceiling on any single bounded dispute pause. Even if a buyer sets a larger `max_pause_duration_ms` in the datum, `Pause` clamps the freeze duration to `min(datum.max_pause_duration_ms, hard_max_pause_ms)`.
 - `expected_proof_hash_len = 32`: Enforces 256-bit digest size (SHA-256 / Blake2b-256).
 
 ### `AequitasDatum`
